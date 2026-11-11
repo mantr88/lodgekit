@@ -1,0 +1,3 @@
+# Replaceable models are configured in the package config, not on the panel plugin
+
+Developers may replace any Lodgekit model with a subclass of it (to add fields or relations). Filament plugins often take such options fluently on the plugin class, but a plugin instance is configured per panel, while Lodgekit models are also needed outside any panel: in the availability and quote services, queued jobs and console commands. So the model map lives in `config/lodgekit.php`, and all Lodgekit code resolves model classes through it. A replacement must extend the Lodgekit model it replaces, so the domain rules it carries keep applying.

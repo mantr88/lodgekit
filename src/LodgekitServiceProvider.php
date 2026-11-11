@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lodgekit;
+
+use Spatie\LaravelPackageTools\Commands\InstallCommand;
+use Spatie\LaravelPackageTools\Package;
+use Spatie\LaravelPackageTools\PackageServiceProvider;
+
+class LodgekitServiceProvider extends PackageServiceProvider
+{
+    public static string $name = 'lodgekit';
+
+    public static string $viewNamespace = 'lodgekit';
+
+    public function configurePackage(Package $package): void
+    {
+        $package->name(static::$name)
+            ->hasConfigFile()
+            ->hasTranslations()
+            ->hasViews(static::$viewNamespace)
+            ->hasMigrations($this->getMigrations())
+            ->hasInstallCommand(function (InstallCommand $command): void {
+                $command
+                    ->publishConfigFile()
+                    ->publishMigrations()
+                    ->askToRunMigrations()
+                    ->askToStarRepoOnGitHub('mantr88/lodgekit');
+            });
+    }
+
+    /**
+     * @return array<string>
+     */
+    protected function getMigrations(): array
+    {
+        return [];
+    }
+}
