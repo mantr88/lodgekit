@@ -14,4 +14,6 @@ composer.lock
 docs/agents
 AGENTS.md
 CLAUDE.md
-.scratch
+.factory
+.scratch/*/manual-test-plan.md
+.scratch/*/mr.md
