@@ -11,3 +11,7 @@ phpstan.neon
 testbench.yaml
 vendor
 composer.lock
+docs/agents
+AGENTS.md
+CLAUDE.md
+.scratch
