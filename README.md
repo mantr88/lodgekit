@@ -43,7 +43,7 @@ See [CHANGELOG](CHANGELOG.md).
 
 ## Contributing
 
-See [CONTRIBUTING](.github/CONTRIBUTING.md). Domain vocabulary is defined in [CONTEXT.md](CONTEXT.md); architectural decisions live in [docs/adr](docs/adr).
+See [CONTRIBUTING](.github/CONTRIBUTING.md). Domain vocabulary is defined in [GLOSSARY.md](GLOSSARY.md); architectural decisions live in [docs/adr](docs/adr).
 
 ## Security Vulnerabilities
 
