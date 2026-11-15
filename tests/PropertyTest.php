@@ -1,6 +1,7 @@
 <?php
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -79,7 +80,7 @@ it('refuses a second property at the database level', function () {
         'check_in_hour' => 14,
         'check_out_hour' => 12,
     ]);
-})->throws(Exception::class);
+})->throws(QueryException::class, 'exactly one property');
 
 it('refuses a duplicate property row at the database level', function () {
     Lodgekit::createProperty(propertyAttributes());

@@ -14,17 +14,26 @@ use Lodgekit\Exceptions\UnknownModel;
 final class ModelMap
 {
     /**
-     * The packaged defaults, read from the package config file so that a host
-     * config which lists only some models still resolves the rest.
+     * @var array<string, class-string<Model>>|null
+     */
+    private static ?array $defaults = null;
+
+    /**
+     * The packaged defaults, read from the package config file (once per process)
+     * so that a host config which lists only some models still resolves the rest.
      *
      * @return array<string, class-string<Model>>
      */
     public static function defaults(): array
     {
-        /** @var array{models: array<string, class-string<Model>>} $config */
-        $config = require __DIR__ . '/../config/lodgekit.php';
+        if (self::$defaults === null) {
+            /** @var array{models: array<string, class-string<Model>>} $config */
+            $config = require __DIR__ . '/../config/lodgekit.php';
 
-        return $config['models'];
+            self::$defaults = $config['models'];
+        }
+
+        return self::$defaults;
     }
 
     /**

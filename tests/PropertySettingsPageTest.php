@@ -1,11 +1,13 @@
 <?php
 
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Gate;
 use Lodgekit\Filament\Pages\PropertySettings;
 use Lodgekit\Lodgekit;
 use Lodgekit\LodgekitPlugin;
 use Lodgekit\Models\Property;
 use Lodgekit\Tests\Support\CustomProperty;
+use Lodgekit\Tests\Support\DenyUpdatePolicy;
 use Lodgekit\Tests\Support\GuardedPage;
 use Lodgekit\Tests\Support\TestUser;
 
@@ -151,6 +153,20 @@ it('lets other Lodgekit pages open once the property exists', function () {
     existingProperty();
 
     $this->get(GuardedPage::getUrl())->assertSuccessful();
+});
+
+it('lets every panel user open the settings page while the host has no policy for the property', function () {
+    expect(PropertySettings::canAccess())->toBeTrue();
+});
+
+it('leaves access to the settings page to the host policy for the property', function () {
+    Gate::policy(Property::class, DenyUpdatePolicy::class);
+
+    expect(PropertySettings::canAccess())->toBeFalse();
+
+    existingProperty();
+
+    expect(PropertySettings::canAccess())->toBeFalse();
 });
 
 it('puts the settings page in the navigation group given to the plugin', function () {

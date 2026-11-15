@@ -19,9 +19,11 @@ use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Lodgekit\Lodgekit;
 use Lodgekit\LodgekitPlugin;
+use Lodgekit\ModelMap;
 use Lodgekit\Support\Currencies;
 use Lodgekit\Support\TimeZones;
 use UnitEnum;
@@ -43,6 +45,8 @@ class PropertySettings extends Page
      * @var array<string, mixed>|null
      */
     public ?array $data = [];
+
+    private ?bool $currencyLocked = null;
 
     #[Unexposed]
     public function mount(): void
@@ -104,8 +108,8 @@ class PropertySettings extends Page
                 ->options(fn (): array => Currencies::options())
                 ->searchable()
                 ->required()
-                ->disabled(fn (): bool => Lodgekit::findProperty()?->isCurrencyLocked() ?? false)
-                ->helperText(fn (): ?string => Lodgekit::findProperty()?->isCurrencyLocked()
+                ->disabled(fn (): bool => $this->isCurrencyLocked())
+                ->helperText(fn (): ?string => $this->isCurrencyLocked()
                     ? __('lodgekit::property.currency_locked')
                     : null),
             Select::make('check_in_hour')
@@ -146,6 +150,21 @@ class PropertySettings extends Page
             ]);
     }
 
+    /**
+     * Lodgekit defines no roles: when the host application has a policy for the
+     * property model it decides, otherwise every panel user may edit it.
+     */
+    public static function canAccess(): bool
+    {
+        $model = ModelMap::resolve('property');
+
+        if (Gate::getPolicyFor($model) === null) {
+            return true;
+        }
+
+        return Gate::allows('update', Lodgekit::findProperty() ?? $model);
+    }
+
     public static function getNavigationGroup(): string | UnitEnum | null
     {
         return LodgekitPlugin::get()->getNavigationGroup();
@@ -161,8 +180,18 @@ class PropertySettings extends Page
         return __('lodgekit::property.title');
     }
 
+    /**
+     * Evaluated once per request: the form closures ask for it several times per render.
+     */
+    private function isCurrencyLocked(): bool
+    {
+        return $this->currencyLocked ??= Lodgekit::findProperty()?->isCurrencyLocked() ?? false;
+    }
+
     protected function fillForm(): void
     {
+        $this->currencyLocked = null;
+
         $property = Lodgekit::findProperty();
 
         $this->form->fill($property?->only([

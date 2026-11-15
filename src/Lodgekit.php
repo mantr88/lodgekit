@@ -45,13 +45,14 @@ final class Lodgekit
      */
     public static function createProperty(array $attributes): Property
     {
-        $data = Validator::make($attributes, Property::validationRules())->validate();
+        /** @var class-string<Property> $model */
+        $model = ModelMap::resolve('property');
+
+        $data = Validator::make($attributes, $model::validationRules())->validate();
 
         if (self::hasProperty()) {
             throw PropertyAlreadyConfigured::make();
         }
-
-        $model = ModelMap::resolve('property');
 
         try {
             /** @var Property */
@@ -73,9 +74,14 @@ final class Lodgekit
     {
         $property = self::property();
 
+        /** @var class-string<Property> $model */
+        $model = ModelMap::resolve('property');
+
+        $rules = $model::validationRules();
+
         $data = Validator::make(
-            [...$property->only(array_keys(Property::validationRules())), ...$attributes],
-            Property::validationRules(),
+            [...$property->only(array_keys($rules)), ...$attributes],
+            $rules,
         )->validate();
 
         if ($data['currency'] !== $property->currency && $property->isCurrencyLocked()) {

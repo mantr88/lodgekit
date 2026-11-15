@@ -1,10 +1,12 @@
 <?php
 
+use Illuminate\Validation\ValidationException;
 use Lodgekit\Exceptions\InvalidModelReplacement;
 use Lodgekit\Exceptions\UnknownModel;
 use Lodgekit\Lodgekit;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\Property;
+use Lodgekit\Tests\Support\AddressRequiredProperty;
 use Lodgekit\Tests\Support\CustomProperty;
 
 it('resolves every Lodgekit model to a default class', function () {
@@ -49,3 +51,29 @@ it('creates the property through the replacement class', function () {
     expect($property)->toBeInstanceOf(CustomProperty::class)
         ->and(Lodgekit::property())->toBeInstanceOf(CustomProperty::class);
 });
+
+it('validates a new property with the rules of the replacement class', function () {
+    config()->set('lodgekit.models.property', AddressRequiredProperty::class);
+
+    Lodgekit::createProperty([
+        'name' => 'Villa Rosa',
+        'timezone' => 'Europe/Kyiv',
+        'currency' => 'UAH',
+        'check_in_hour' => 14,
+        'check_out_hour' => 12,
+    ]);
+})->throws(ValidationException::class);
+
+it('validates an update with the rules of the replacement class', function () {
+    Lodgekit::createProperty([
+        'name' => 'Villa Rosa',
+        'timezone' => 'Europe/Kyiv',
+        'currency' => 'UAH',
+        'check_in_hour' => 14,
+        'check_out_hour' => 12,
+    ]);
+
+    config()->set('lodgekit.models.property', AddressRequiredProperty::class);
+
+    Lodgekit::updateProperty(['name' => 'Villa Blanca']);
+})->throws(ValidationException::class);
