@@ -4,9 +4,13 @@ namespace Lodgekit;
 
 use Filament\Contracts\Plugin;
 use Filament\Panel;
+use Lodgekit\Filament\Pages\PropertySettings;
+use UnitEnum;
 
 class LodgekitPlugin implements Plugin
 {
+    protected string | UnitEnum | null $navigationGroup = null;
+
     public function getId(): string
     {
         return 'lodgekit';
@@ -14,12 +18,26 @@ class LodgekitPlugin implements Plugin
 
     public function register(Panel $panel): void
     {
-        //
+        $panel->pages([
+            PropertySettings::class,
+        ]);
     }
 
     public function boot(Panel $panel): void
     {
         //
+    }
+
+    public function navigationGroup(string | UnitEnum | null $group): static
+    {
+        $this->navigationGroup = $group;
+
+        return $this;
+    }
+
+    public function getNavigationGroup(): string | UnitEnum | null
+    {
+        return $this->navigationGroup;
     }
 
     public static function make(): static

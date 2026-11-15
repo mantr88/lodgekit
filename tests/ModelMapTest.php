@@ -1,0 +1,79 @@
+<?php
+
+use Illuminate\Validation\ValidationException;
+use Lodgekit\Exceptions\InvalidModelReplacement;
+use Lodgekit\Exceptions\UnknownModel;
+use Lodgekit\Lodgekit;
+use Lodgekit\ModelMap;
+use Lodgekit\Models\Property;
+use Lodgekit\Tests\Support\AddressRequiredProperty;
+use Lodgekit\Tests\Support\CustomProperty;
+
+it('resolves every Lodgekit model to a default class', function () {
+    expect(ModelMap::resolve('property'))->toBe(Property::class)
+        ->and(array_keys(config('lodgekit.models')))->toEqualCanonicalizing(ModelMap::keys());
+});
+
+it('keeps the defaults of models the host config does not mention', function () {
+    config()->set('lodgekit.models', ['property' => CustomProperty::class]);
+
+    expect(ModelMap::resolve('property'))->toBe(CustomProperty::class)
+        ->and(ModelMap::resolve('room_type'))->toBe(ModelMap::defaults()['room_type']);
+});
+
+it('resolves a replacement that extends the default model', function () {
+    config()->set('lodgekit.models.property', CustomProperty::class);
+
+    expect(ModelMap::resolve('property'))->toBe(CustomProperty::class);
+});
+
+it('refuses a replacement that does not extend the model it replaces', function () {
+    config()->set('lodgekit.models.property', stdClass::class);
+
+    ModelMap::resolve('property');
+})->throws(InvalidModelReplacement::class, 'must extend ' . Property::class);
+
+it('refuses an unknown model key', function () {
+    ModelMap::resolve('spaceship');
+})->throws(UnknownModel::class, 'spaceship');
+
+it('creates the property through the replacement class', function () {
+    config()->set('lodgekit.models.property', CustomProperty::class);
+
+    $property = Lodgekit::createProperty([
+        'name' => 'Villa Rosa',
+        'timezone' => 'Europe/Kyiv',
+        'currency' => 'UAH',
+        'check_in_hour' => 14,
+        'check_out_hour' => 12,
+    ]);
+
+    expect($property)->toBeInstanceOf(CustomProperty::class)
+        ->and(Lodgekit::property())->toBeInstanceOf(CustomProperty::class);
+});
+
+it('validates a new property with the rules of the replacement class', function () {
+    config()->set('lodgekit.models.property', AddressRequiredProperty::class);
+
+    Lodgekit::createProperty([
+        'name' => 'Villa Rosa',
+        'timezone' => 'Europe/Kyiv',
+        'currency' => 'UAH',
+        'check_in_hour' => 14,
+        'check_out_hour' => 12,
+    ]);
+})->throws(ValidationException::class);
+
+it('validates an update with the rules of the replacement class', function () {
+    Lodgekit::createProperty([
+        'name' => 'Villa Rosa',
+        'timezone' => 'Europe/Kyiv',
+        'currency' => 'UAH',
+        'check_in_hour' => 14,
+        'check_out_hour' => 12,
+    ]);
+
+    config()->set('lodgekit.models.property', AddressRequiredProperty::class);
+
+    Lodgekit::updateProperty(['name' => 'Villa Blanca']);
+})->throws(ValidationException::class);

@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lodgekit\Models;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\Rule;
+use Lodgekit\ModelMap;
+use Lodgekit\Support\Currencies;
+
+/**
+ * The one lodging business of the free edition. Its primary key is always 1,
+ * which is how the database refuses a second row.
+ *
+ * @property int $id
+ * @property string $name
+ * @property string|null $address
+ * @property string $timezone
+ * @property string $currency
+ * @property int $check_in_hour
+ * @property int $check_out_hour
+ */
+class Property extends Model
+{
+    public const SINGLETON_ID = 1;
+
+    public $incrementing = false;
+
+    protected $table = 'properties';
+
+    protected $fillable = [
+        'name',
+        'address',
+        'timezone',
+        'currency',
+        'check_in_hour',
+        'check_out_hour',
+    ];
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public static function validationRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'timezone' => ['required', 'timezone'],
+            'currency' => ['required', 'string', Rule::in(Currencies::codes())],
+            'check_in_hour' => ['required', 'integer', 'between:0,23'],
+            'check_out_hour' => ['required', 'integer', 'between:0,23'],
+        ];
+    }
+
+    /**
+     * Today as a date in the property's time zone (the start of that day).
+     */
+    public function today(): CarbonImmutable
+    {
+        return now($this->timezone)->toImmutable()->startOfDay();
+    }
+
+    /**
+     * The currency cannot change once any reservation exists, in any status (ADR-0004).
+     */
+    public function isCurrencyLocked(): bool
+    {
+        $reservation = ModelMap::resolve('reservation');
+
+        // The reservation model arrives with a later ticket.
+        if (! class_exists($reservation)) {
+            return false;
+        }
+
+        return $reservation::query()->withoutGlobalScopes()->exists();
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $property): void {
+            $property->setAttribute('id', self::SINGLETON_ID);
+        });
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'check_in_hour' => 'integer',
+            'check_out_hour' => 'integer',
+        ];
+    }
+}
