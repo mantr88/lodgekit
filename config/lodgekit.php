@@ -2,6 +2,8 @@
 
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
+use Lodgekit\Models\Reservation;
+use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 
@@ -27,8 +29,8 @@ return [
         'room_type' => RoomType::class,
         'unit' => Unit::class,
         'guest' => Guest::class,
-        'reservation' => 'Lodgekit\Models\Reservation',
-        'reservation_night' => 'Lodgekit\Models\ReservationNight',
+        'reservation' => Reservation::class,
+        'reservation_night' => ReservationNight::class,
         'reservation_action' => 'Lodgekit\Models\ReservationAction',
     ],
 

@@ -121,6 +121,6 @@ it('computes today in the time zone of the property', function () {
     expect(Lodgekit::property()->today()->toDateString())->toBe('2026-03-10');
 });
 
-it('does not lock the currency while no reservation model exists', function () {
+it('does not lock the currency while no reservation exists', function () {
     expect(Lodgekit::createProperty(propertyAttributes())->isCurrencyLocked())->toBeFalse();
 });

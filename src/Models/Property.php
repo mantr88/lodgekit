@@ -67,12 +67,8 @@ class Property extends Model
      */
     public function isCurrencyLocked(): bool
     {
+        /** @var class-string<Model> $reservation */
         $reservation = ModelMap::resolve('reservation');
-
-        // The reservation model arrives with a later ticket.
-        if (! class_exists($reservation)) {
-            return false;
-        }
 
         return $reservation::query()->withoutGlobalScopes()->exists();
     }
