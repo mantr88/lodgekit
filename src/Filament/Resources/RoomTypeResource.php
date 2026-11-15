@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lodgekit\Filament\Resources;
+
+use BackedEnum;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\TextInput;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Lodgekit\Filament\Resources\RoomTypeResource\Pages;
+use Lodgekit\Http\Middleware\EnsurePropertyIsConfigured;
+use Lodgekit\Lodgekit;
+use Lodgekit\LodgekitPlugin;
+use Lodgekit\ModelMap;
+use Lodgekit\Models\RoomType;
+use Lodgekit\Support\Money;
+use UnitEnum;
+
+class RoomTypeResource extends Resource
+{
+    protected static string | array $routeMiddleware = [
+        EnsurePropertyIsConfigured::class,
+    ];
+
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedSquare3Stack3d;
+
+    public static function getModel(): string
+    {
+        /** @var class-string<RoomType> */
+        return ModelMap::resolve('room_type');
+    }
+
+    public static function getNavigationGroup(): string | UnitEnum | null
+    {
+        return LodgekitPlugin::get()->getNavigationGroup();
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('lodgekit::room_type.navigation_label');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('lodgekit::room_type.model_label');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('lodgekit::room_type.plural_model_label');
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            TextInput::make('name')
+                ->label(__('lodgekit::room_type.fields.name'))
+                ->required()
+                ->maxLength(255),
+            TextInput::make('max_adults')
+                ->label(__('lodgekit::room_type.fields.max_adults'))
+                ->required()
+                ->integer()
+                ->minValue(1),
+            TextInput::make('max_occupancy')
+                ->label(__('lodgekit::room_type.fields.max_occupancy'))
+                ->required()
+                ->integer()
+                ->minValue(1)
+                ->fieldComparisonRule('gte', 'max_adults'),
+            TextInput::make('base_price')
+                ->label(__('lodgekit::room_type.fields.base_price'))
+                ->required()
+                ->numeric()
+                ->minValue(0)
+                ->prefix(fn (): ?string => Lodgekit::findProperty()?->currency)
+                ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toDisplay($state) : null)
+                ->dehydrateStateUsing(fn ($state): ?int => filled($state) ? Money::toMinor($state) : null),
+        ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('name')
+                    ->label(__('lodgekit::room_type.fields.name'))
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('max_adults')
+                    ->label(__('lodgekit::room_type.fields.max_adults'))
+                    ->sortable(),
+                TextColumn::make('max_occupancy')
+                    ->label(__('lodgekit::room_type.fields.max_occupancy'))
+                    ->sortable(),
+                TextColumn::make('base_price')
+                    ->label(__('lodgekit::room_type.fields.base_price'))
+                    ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::format($state) : null)
+                    ->sortable(),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                DeleteAction::make(),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
+                ]),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListRoomTypes::route('/'),
+            'create' => Pages\CreateRoomType::route('/create'),
+            'edit' => Pages\EditRoomType::route('/{record}/edit'),
+        ];
+    }
+}

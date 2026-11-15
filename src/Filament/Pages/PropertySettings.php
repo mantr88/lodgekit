@@ -35,9 +35,9 @@ use UnitEnum;
  */
 class PropertySettings extends Page
 {
-    private const DEFAULT_CHECK_IN_HOUR = 14;
+    private const int DEFAULT_CHECK_IN_HOUR = 14;
 
-    private const DEFAULT_CHECK_OUT_HOUR = 12;
+    private const int DEFAULT_CHECK_OUT_HOUR = 12;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedBuildingOffice2;
 
@@ -114,11 +114,11 @@ class PropertySettings extends Page
                     : null),
             Select::make('check_in_hour')
                 ->label(__('lodgekit::property.fields.check_in_hour'))
-                ->options(self::hourOptions())
+                ->options($this->hourOptions())
                 ->required(),
             Select::make('check_out_hour')
                 ->label(__('lodgekit::property.fields.check_out_hour'))
-                ->options(self::hourOptions())
+                ->options($this->hourOptions())
                 ->required(),
         ]);
     }
@@ -211,7 +211,7 @@ class PropertySettings extends Page
     /**
      * @return array<int, string>
      */
-    private static function hourOptions(): array
+    private function hourOptions(): array
     {
         $options = [];
 
