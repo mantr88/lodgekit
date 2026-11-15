@@ -1,7 +1,8 @@
 <?php
 
 use Carbon\CarbonImmutable;
-use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Exceptions\UnitNotAvailable;
@@ -123,7 +124,7 @@ it('refuses any night overlapping a reservation in an occupying status', functio
     $guest1 = Guest::factory()->create();
     $guest2 = Guest::factory()->create();
 
-    Lodgekit::createReservation([
+    Reservation::factory()->create([
         'unit_id' => $unit->id,
         'guest_id' => $guest1->id,
         'arrival_date' => '2026-06-10',
@@ -191,7 +192,7 @@ it('does not conflict with Cancelled or No-show reservations', function (Reserva
     $guest1 = Guest::factory()->create();
     $guest2 = Guest::factory()->create();
 
-    $first = Lodgekit::createReservation([
+    $first = Reservation::factory()->create([
         'unit_id' => $unit->id,
         'guest_id' => $guest1->id,
         'arrival_date' => '2026-06-10',
@@ -217,49 +218,158 @@ it('does not conflict with Cancelled or No-show reservations', function (Reserva
     [ReservationStatus::NoShow],
 ]);
 
-it('retries when reference index is violated and creates successfully with a new code', function () {
+it('refuses children below 0', function () {
     $unit = Unit::factory()->create();
     $guest = Guest::factory()->create();
 
-    // Create an existing reservation with a known reference
-    $existing = Reservation::factory()->create(['reference' => 'COLLID']);
-
-    // Attempt creation explicitly passing colliding reference -> throws because collision cannot be resolved with fixed reference
-    expect(fn () => Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest->id,
-        'arrival_date' => '2026-07-01',
-        'departure_date' => '2026-07-03',
-        'reference' => 'COLLID',
-    ]))->toThrow(RuntimeException::class);
-
-    // When reference is not fixed, normal generation draws a free reference
-    $created = Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest->id,
-        'arrival_date' => '2026-07-01',
-        'departure_date' => '2026-07-03',
-    ]);
-
-    expect($created->reference)->not->toBe('COLLID')
-        ->and($created->reference)->toHaveLength(6);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-06-01',
+            'departure_date' => '2026-06-03',
+            'adults' => 1,
+            'children' => -1,
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('children');
+    }
 });
 
-it('tells reference collision apart from reservation_nights collision so reference collision is never reported as unit not available', function () {
-    $refException = new UniqueConstraintViolationException(
-        'testing',
-        'insert into reservations...',
-        [],
-        new Exception('UNIQUE constraint failed: reservations.reference')
-    );
+it('refuses creation when unit is missing', function () {
+    $guest = Guest::factory()->create();
 
-    $nightException = new UniqueConstraintViolationException(
-        'testing',
-        'insert into reservation_nights...',
-        [],
-        new Exception('UNIQUE constraint failed: reservation_nights.unit_id, reservation_nights.night')
-    );
+    try {
+        Lodgekit::createReservation([
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-06-01',
+            'departure_date' => '2026-06-03',
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('unit_id');
+    }
+});
 
-    expect(Lodgekit::isReferenceCollision($refException))->toBeTrue()
-        ->and(Lodgekit::isReferenceCollision($nightException))->toBeFalse();
+it('refuses creation when guest is missing', function () {
+    $unit = Unit::factory()->create();
+
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'arrival_date' => '2026-06-01',
+            'departure_date' => '2026-06-03',
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('guest_id');
+    }
+});
+
+it('refuses creating a reservation with an invalid status or statuses other than pending or confirmed', function ($status) {
+    $unit = Unit::factory()->create();
+    $guest = Guest::factory()->create();
+
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-06-10',
+            'departure_date' => '2026-06-15',
+            'status' => $status,
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('status');
+    }
+})->with([
+    'checked_in',
+    'checked_out',
+    'cancelled',
+    'no_show',
+    'invalid_status',
+    ReservationStatus::CheckedIn,
+    ReservationStatus::Cancelled,
+]);
+
+it('retries when reference unique index is violated and creates successfully with a new code on subsequent attempt', function () {
+    $unit = Unit::factory()->create();
+    $guest = Guest::factory()->create();
+
+    $collided = false;
+    $firstReference = null;
+    $callback = function (Reservation $reservation) use (&$collided, &$firstReference, $unit, $guest) {
+        if (! $collided) {
+            $collided = true;
+            $firstReference = $reservation->reference;
+            DB::table('reservations')->insert([
+                'unit_id' => $unit->id,
+                'guest_id' => $guest->id,
+                'arrival_date' => '2026-07-01',
+                'departure_date' => '2026-07-03',
+                'adults' => 1,
+                'children' => 0,
+                'nightly_rate' => 100000,
+                'status' => 'pending',
+                'reference' => $reservation->reference,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+    };
+
+    Event::listen('eloquent.creating: ' . Reservation::class, $callback);
+
+    try {
+        $reservation = Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-06-10',
+            'departure_date' => '2026-06-15',
+        ]);
+
+        expect($collided)->toBeTrue()
+            ->and($reservation)->toBeInstanceOf(Reservation::class)
+            ->and($reservation->reference)->not->toBe($firstReference)
+            ->and(Reservation::count())->toBe(1);
+    } finally {
+        Event::forget('eloquent.creating: ' . Reservation::class);
+    }
+});
+
+it('throws an exception after 5 consecutive reference collisions', function () {
+    $unit = Unit::factory()->create();
+    $guest = Guest::factory()->create();
+
+    $callback = function (Reservation $reservation) use ($unit, $guest) {
+        DB::table('reservations')->insert([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-07-01',
+            'departure_date' => '2026-07-03',
+            'adults' => 1,
+            'children' => 0,
+            'nightly_rate' => 100000,
+            'status' => 'pending',
+            'reference' => $reservation->reference,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    };
+
+    Event::listen('eloquent.creating: ' . Reservation::class, $callback);
+
+    try {
+        expect(function () use ($unit, $guest) {
+            Lodgekit::createReservation([
+                'unit_id' => $unit->id,
+                'guest_id' => $guest->id,
+                'arrival_date' => '2026-06-10',
+                'departure_date' => '2026-06-15',
+            ]);
+        })->toThrow(RuntimeException::class, 'Failed to generate a unique reservation reference after 5 attempts.');
+    } finally {
+        Event::forget('eloquent.creating: ' . Reservation::class);
+    }
 });

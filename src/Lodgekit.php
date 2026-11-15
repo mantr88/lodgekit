@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Exceptions\PropertyAlreadyConfigured;
 use Lodgekit\Exceptions\PropertyNotConfigured;
+use Lodgekit\Exceptions\ReferenceCollisionException;
 use Lodgekit\Exceptions\UnitNotAvailable;
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
@@ -140,7 +141,7 @@ final class Lodgekit
         $nightModel = ModelMap::resolve('reservation_night');
 
         // 1. Resolve unit
-        $unitId = $attributes['unit_id'] ?? ($attributes['unit'] instanceof Model ? $attributes['unit']->getKey() : null);
+        $unitId = $attributes['unit_id'] ?? (($attributes['unit'] ?? null) instanceof Model ? $attributes['unit']->getKey() : null);
         /** @var Unit|null $unit */
         $unit = $unitId ? $unitModel::query()->with('roomType')->find($unitId) : null;
         if ($unit === null) {
@@ -148,7 +149,7 @@ final class Lodgekit
         }
 
         // 2. Resolve guest
-        $guestId = $attributes['guest_id'] ?? ($attributes['guest'] instanceof Model ? $attributes['guest']->getKey() : null);
+        $guestId = $attributes['guest_id'] ?? (($attributes['guest'] ?? null) instanceof Model ? $attributes['guest']->getKey() : null);
         /** @var Guest|null $guest */
         $guest = $guestId ? $guestModel::query()->find($guestId) : null;
         if ($guest === null) {
@@ -186,15 +187,26 @@ final class Lodgekit
         if ($adults > $roomType->max_adults) {
             throw ValidationException::withMessages(['adults' => (string) __('lodgekit::reservation.max_adults_exceeded', ['max' => $roomType->max_adults])]);
         }
+        if ($children < 0) {
+            throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.children_min')]);
+        }
         if (($adults + $children) > $roomType->max_occupancy) {
             throw ValidationException::withMessages(['occupancy' => (string) __('lodgekit::reservation.max_occupancy_exceeded', ['max' => $roomType->max_occupancy])]);
         }
 
         // 6. Status
         $statusInput = $attributes['status'] ?? ReservationStatus::Confirmed;
-        $status = $statusInput instanceof ReservationStatus
-            ? $statusInput
-            : ReservationStatus::from((string) $statusInput);
+        if ($statusInput instanceof ReservationStatus) {
+            $status = $statusInput;
+        } elseif (is_string($statusInput)) {
+            $status = ReservationStatus::tryFrom($statusInput);
+        } else {
+            $status = null;
+        }
+
+        if ($status === null || ! in_array($status, [ReservationStatus::Pending, ReservationStatus::Confirmed], true)) {
+            throw ValidationException::withMessages(['status' => (string) __('lodgekit::reservation.status_invalid')]);
+        }
 
         // 7. Nightly rate
         $nightlyRate = array_key_exists('nightly_rate', $attributes) && $attributes['nightly_rate'] !== null
@@ -206,7 +218,7 @@ final class Lodgekit
         }
 
         // 8. Created by
-        $creator = $createdBy ?? ($attributes['created_by'] ?? null);
+        $creator = $createdBy;
 
         // 9. Generate calendar dates for nights (in ascending order)
         $nights = [];
@@ -215,7 +227,6 @@ final class Lodgekit
             $nights[] = $cursor->toDateString();
             $cursor = $cursor->addDay();
         }
-        sort($nights);
 
         // 10. Friendly pre-check for availability
         if ($status->occupiesNights()) {
@@ -234,13 +245,10 @@ final class Lodgekit
         // 11. Transaction with reference retry
         $maxReferenceAttempts = 5;
         $attempt = 0;
-        $explicitReference = $attributes['reference'] ?? null;
 
         while (true) {
             $attempt++;
-            $reference = $explicitReference !== null
-                ? Reference::normalize((string) $explicitReference)
-                : self::drawFreeReference();
+            $reference = self::drawFreeReference();
 
             try {
                 /** @var Reservation $reservation */
@@ -273,11 +281,14 @@ final class Lodgekit
                     $res->reference = $reference;
 
                     if ($creator instanceof Model) {
-                        $res->created_by_type = $creator->getMorphClass();
-                        $res->created_by_id = (int) $creator->getKey();
+                        $res->createdBy()->associate($creator);
                     }
 
-                    $res->save();
+                    try {
+                        $res->save();
+                    } catch (UniqueConstraintViolationException $e) {
+                        throw new ReferenceCollisionException('Reservation reference collision', 0, $e);
+                    }
 
                     if ($status->occupiesNights()) {
                         $nightRows = [];
@@ -295,6 +306,12 @@ final class Lodgekit
                 }, attempts: 5);
 
                 return $reservation;
+            } catch (ReferenceCollisionException $e) {
+                if ($attempt >= $maxReferenceAttempts) {
+                    throw new RuntimeException('Failed to generate a unique reservation reference after 5 attempts.', 0, $e);
+                }
+
+                continue;
             } catch (UniqueConstraintViolationException $e) {
                 if (self::isReferenceCollision($e)) {
                     if ($attempt >= $maxReferenceAttempts) {
@@ -320,8 +337,13 @@ final class Lodgekit
     /**
      * Checks if a unique constraint exception was caused by reference column collision.
      */
-    public static function isReferenceCollision(UniqueConstraintViolationException $e): bool
+    private static function isReferenceCollision(UniqueConstraintViolationException $e): bool
     {
+        $sql = strtolower($e->getSql());
+        if ($sql !== '') {
+            return ! str_contains($sql, 'reservation_nights');
+        }
+
         $message = strtolower($e->getMessage());
 
         return str_contains($message, 'reference') && ! str_contains($message, 'reservation_nights');

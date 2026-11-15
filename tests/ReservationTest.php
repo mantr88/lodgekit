@@ -7,9 +7,11 @@ use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Lodgekit;
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Reservation;
+use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 use Lodgekit\Tests\Support\CustomReservation;
+use Lodgekit\Tests\Support\CustomReservationNight;
 use Lodgekit\Tests\Support\TestUser;
 
 beforeEach(function () {
@@ -43,8 +45,7 @@ it('stores unit, guest, arrival, departure, party size, nightly rate, status, re
         'departure_date' => '2026-06-04',
         'adults' => 2,
         'children' => 1,
-        'created_by' => $staff,
-    ]);
+    ], createdBy: $staff);
 
     expect($reservation->fresh())
         ->unit_id->toBe($unit->id)
@@ -171,8 +172,9 @@ it('looks up reservation by normalised reference', function () {
         ->and(Lodgekit::findReservation('UNKNOWN'))->toBeNull();
 });
 
-it('creates the replacement model through the domain entry point when configured', function () {
+it('creates the replacement models through the domain entry point when configured', function () {
     config()->set('lodgekit.models.reservation', CustomReservation::class);
+    config()->set('lodgekit.models.reservation_night', CustomReservationNight::class);
 
     $unit = Unit::factory()->create();
     $guest = Guest::factory()->create();
@@ -185,6 +187,9 @@ it('creates the replacement model through the domain entry point when configured
     ]);
 
     expect($reservation)->toBeInstanceOf(CustomReservation::class);
+
+    $night = CustomReservationNight::query()->where('reservation_id', $reservation->id)->first();
+    expect($night)->toBeInstanceOf(CustomReservationNight::class);
 });
 
 it('allows property currency to change while no reservation exists, and refuses change once any reservation exists', function () {
@@ -201,10 +206,18 @@ it('allows property currency to change while no reservation exists, and refuses 
     // Now changing currency is refused
     expect(fn () => Lodgekit::updateProperty(['currency' => 'USD']))
         ->toThrow(ValidationException::class);
+});
 
-    // Even if cancelled, currency remains locked (GLOSSARY.md)
-    $reservation->update(['status' => ReservationStatus::Cancelled]);
-    expect(Lodgekit::property()->isCurrencyLocked())->toBeTrue();
+it('refuses property currency change when only a Cancelled reservation exists', function () {
+    ReservationNight::query()->delete();
+    Reservation::query()->delete();
+
+    expect(Lodgekit::property()->isCurrencyLocked())->toBeFalse();
+
+    $cancelled = Reservation::factory()->status(ReservationStatus::Cancelled)->create();
+
+    expect(ReservationNight::where('reservation_id', $cancelled->id)->count())->toBe(0)
+        ->and(Lodgekit::property()->isCurrencyLocked())->toBeTrue();
 
     expect(fn () => Lodgekit::updateProperty(['currency' => 'USD']))
         ->toThrow(ValidationException::class);

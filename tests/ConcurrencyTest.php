@@ -16,10 +16,10 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
     }
 
     $defaultConnection = config('database.default');
-    $isSqlite = config("database.connections.{$defaultConnection}.driver") === 'sqlite';
+    $driver = config("database.connections.{$defaultConnection}.driver");
     $tempDbFile = null;
 
-    if ($isSqlite) {
+    if ($driver === 'sqlite') {
         $tempDbFile = tempnam(sys_get_temp_dir(), 'lodgekit_conc_') . '.sqlite';
         touch($tempDbFile);
 
@@ -28,21 +28,26 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
             'database' => $tempDbFile,
             'prefix' => '',
             'foreign_key_constraints' => true,
+            'busy_timeout' => 5000,
+            'journal_mode' => 'wal',
         ]);
-        config()->set('database.default', 'concurrency_test');
-
-        DB::purge();
-        DB::reconnect();
-
-        DB::statement('PRAGMA journal_mode = WAL;');
-        DB::statement('PRAGMA busy_timeout = 5000;');
-
-        Artisan::call('migrate', [
-            '--database' => 'concurrency_test',
-            '--path' => realpath(__DIR__ . '/../database/migrations'),
-            '--realpath' => true,
-        ]);
+    } else {
+        /** @var array<string, mixed> $baseConfig */
+        $baseConfig = config("database.connections.{$defaultConnection}");
+        config()->set('database.connections.concurrency_test', $baseConfig);
     }
+
+    config()->set('database.default', 'concurrency_test');
+
+    DB::purge('concurrency_test');
+    DB::purge($defaultConnection);
+    DB::reconnect('concurrency_test');
+
+    Artisan::call('migrate', [
+        '--database' => 'concurrency_test',
+        '--path' => realpath(__DIR__ . '/../database/migrations'),
+        '--realpath' => true,
+    ]);
 
     try {
         Lodgekit::createProperty([
@@ -100,8 +105,8 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
                 file_put_contents($file1, 'ERROR: ' . $e->getMessage());
             }
 
-            if (function_exists('posix__exit')) {
-                posix__exit(0);
+            if (function_exists('posix_kill')) {
+                posix_kill(getmypid(), SIGKILL);
             }
 
             exit(0);
@@ -135,8 +140,8 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
                 file_put_contents($file2, 'ERROR: ' . $e->getMessage());
             }
 
-            if (function_exists('posix__exit')) {
-                posix__exit(0);
+            if (function_exists('posix_kill')) {
+                posix_kill(getmypid(), SIGKILL);
             }
 
             exit(0);
@@ -183,7 +188,8 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
     } finally {
         if ($tempDbFile !== null) {
             config()->set('database.default', $defaultConnection);
-            DB::purge();
+            DB::purge('concurrency_test');
+            DB::reconnect($defaultConnection);
             if (file_exists($tempDbFile)) {
                 unlink($tempDbFile);
             }
@@ -193,6 +199,20 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
             if (file_exists($tempDbFile . '-shm')) {
                 unlink($tempDbFile . '-shm');
             }
+        } else {
+            try {
+                DB::table('reservation_nights')->delete();
+                DB::table('reservations')->delete();
+                DB::table('units')->delete();
+                DB::table('room_types')->delete();
+                DB::table('guests')->delete();
+                DB::table('properties')->delete();
+            } catch (Throwable) {
+            }
+
+            config()->set('database.default', $defaultConnection);
+            DB::purge('concurrency_test');
+            DB::reconnect($defaultConnection);
         }
     }
 })->group('concurrency', 'db-sensitive');

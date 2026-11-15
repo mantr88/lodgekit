@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Lodgekit\Database\Factories\ReservationFactory;
 use Lodgekit\Enums\ReservationStatus;
-use Lodgekit\Lodgekit;
 use Lodgekit\ModelMap;
 use Lodgekit\Support\Reference;
 use LogicException;
@@ -32,7 +31,7 @@ use LogicException;
  * @property int $children
  * @property int $nightly_rate
  * @property string|null $created_by_type
- * @property int|null $created_by_id
+ * @property int|string|null $created_by_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Unit $unit
@@ -63,17 +62,6 @@ class Reservation extends Model
         'created_by_type',
         'created_by_id',
     ];
-
-    /**
-     * Creates a reservation through the domain entry point (issue 08).
-     *
-     * @param  array<string, mixed>  $attributes
-     */
-    public static function createReservation(array $attributes, ?Model $createdBy = null): static
-    {
-        /** @var static */
-        return Lodgekit::createReservation($attributes, $createdBy);
-    }
 
     /**
      * Looks up a reservation by Reference, normalising input (GLOSSARY.md).
@@ -187,7 +175,6 @@ class Reservation extends Model
             'adults' => 'integer',
             'children' => 'integer',
             'nightly_rate' => 'integer',
-            'created_by_id' => 'integer',
         ];
     }
 }
