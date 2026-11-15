@@ -11,9 +11,12 @@ it('offers a fluent navigation group option', function () {
         ->and($plugin->getNavigationGroup())->toBe('Stays');
 });
 
-it('ships the same translation keys in English and Ukrainian', function () {
-    $en = require __DIR__ . '/../resources/lang/en/property.php';
-    $uk = require __DIR__ . '/../resources/lang/uk/property.php';
+it('ships the same translation keys in English and Ukrainian', function (string $file) {
+    $en = require __DIR__ . "/../resources/lang/en/{$file}";
+    $uk = require __DIR__ . "/../resources/lang/uk/{$file}";
 
     expect(array_keys(Arr::dot($uk)))->toEqualCanonicalizing(array_keys(Arr::dot($en)));
-});
+})->with([
+    'property.php',
+    'room_type.php',
+]);

@@ -5,6 +5,7 @@ namespace Lodgekit;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Lodgekit\Filament\Pages\PropertySettings;
+use Lodgekit\Filament\Resources\RoomTypeResource;
 use UnitEnum;
 
 class LodgekitPlugin implements Plugin
@@ -18,9 +19,13 @@ class LodgekitPlugin implements Plugin
 
     public function register(Panel $panel): void
     {
-        $panel->pages([
-            PropertySettings::class,
-        ]);
+        $panel
+            ->pages([
+                PropertySettings::class,
+            ])
+            ->resources([
+                RoomTypeResource::class,
+            ]);
     }
 
     public function boot(Panel $panel): void
