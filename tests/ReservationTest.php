@@ -94,9 +94,7 @@ it('computes reservation total as nightly rate times nights and never stores it'
     ]);
 
     expect($reservation->nights)->toBe(3)
-        ->and($reservation->total)->toBe(450000)
-        ->and($reservation->nights())->toBe(3)
-        ->and($reservation->total())->toBe(450000);
+        ->and($reservation->total)->toBe(450000);
 });
 
 it('starts nightly rate as the room types base price and leaves it unchanged when base price changes later', function () {

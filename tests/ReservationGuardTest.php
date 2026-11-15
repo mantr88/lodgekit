@@ -1,10 +1,12 @@
 <?php
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use Lodgekit\Enums\ReservationStatus;
+use Lodgekit\Exceptions\ReferenceUnavailable;
 use Lodgekit\Exceptions\UnitNotAvailable;
 use Lodgekit\Lodgekit;
 use Lodgekit\Models\Guest;
@@ -27,43 +29,61 @@ it('refuses departure date not after arrival date', function (string $arrival, s
     $unit = Unit::factory()->create();
     $guest = Guest::factory()->create();
 
-    Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest->id,
-        'arrival_date' => $arrival,
-        'departure_date' => $departure,
-    ]);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => $arrival,
+            'departure_date' => $departure,
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('departure_date')
+            ->and($e->errors()['departure_date'][0])->toBe((string) __('lodgekit::reservation.departure_must_be_after_arrival'));
+    }
 })->with([
     'same date' => ['2026-06-01', '2026-06-01'],
     'departure before arrival' => ['2026-06-05', '2026-06-04'],
-])->throws(ValidationException::class);
+]);
 
 it('refuses adults above max adults', function () {
     $roomType = RoomType::factory()->create(['max_adults' => 2, 'max_occupancy' => 4]);
     $unit = Unit::factory()->create(['room_type_id' => $roomType->id]);
     $guest = Guest::factory()->create();
 
-    expect(fn () => Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest->id,
-        'arrival_date' => '2026-06-01',
-        'departure_date' => '2026-06-03',
-        'adults' => 3,
-        'children' => 0,
-    ]))->toThrow(ValidationException::class);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-06-01',
+            'departure_date' => '2026-06-03',
+            'adults' => 3,
+            'children' => 0,
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('adults')
+            ->and($e->errors()['adults'][0])->toBe((string) __('lodgekit::reservation.max_adults_exceeded', ['max' => 2]));
+    }
 });
 
 it('refuses adults below 1', function () {
     $unit = Unit::factory()->create();
     $guest = Guest::factory()->create();
 
-    expect(fn () => Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest->id,
-        'arrival_date' => '2026-06-01',
-        'departure_date' => '2026-06-03',
-        'adults' => 0,
-    ]))->toThrow(ValidationException::class);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-06-01',
+            'departure_date' => '2026-06-03',
+            'adults' => 0,
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('adults')
+            ->and($e->errors()['adults'][0])->toBe((string) __('lodgekit::reservation.adults_min'));
+    }
 });
 
 it('refuses adults plus children above max occupancy', function () {
@@ -71,26 +91,38 @@ it('refuses adults plus children above max occupancy', function () {
     $unit = Unit::factory()->create(['room_type_id' => $roomType->id]);
     $guest = Guest::factory()->create();
 
-    expect(fn () => Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest->id,
-        'arrival_date' => '2026-06-01',
-        'departure_date' => '2026-06-03',
-        'adults' => 2,
-        'children' => 2, // total 4 > 3
-    ]))->toThrow(ValidationException::class);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-06-01',
+            'departure_date' => '2026-06-03',
+            'adults' => 2,
+            'children' => 2, // total 4 > 3
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('children')
+            ->and($e->errors()['children'][0])->toBe((string) __('lodgekit::reservation.max_occupancy_exceeded', ['max' => 3]));
+    }
 });
 
 it('refuses booking a withdrawn unit', function () {
     $unit = Unit::factory()->withdrawn()->create();
     $guest = Guest::factory()->create();
 
-    expect(fn () => Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest->id,
-        'arrival_date' => '2026-06-01',
-        'departure_date' => '2026-06-03',
-    ]))->toThrow(ValidationException::class);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-06-01',
+            'departure_date' => '2026-06-03',
+        ]);
+        $this->fail('Expected ValidationException was not thrown.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('unit_id')
+            ->and($e->errors()['unit_id'][0])->toBe((string) __('lodgekit::reservation.unit_withdrawn'));
+    }
 });
 
 it('populates reservation_nights in ascending order matching reservation dates', function () {
@@ -124,7 +156,7 @@ it('refuses any night overlapping a reservation in an occupying status', functio
     $guest1 = Guest::factory()->create();
     $guest2 = Guest::factory()->create();
 
-    Reservation::factory()->create([
+    $existing = Reservation::factory()->create([
         'unit_id' => $unit->id,
         'guest_id' => $guest1->id,
         'arrival_date' => '2026-06-10',
@@ -133,28 +165,55 @@ it('refuses any night overlapping a reservation in an occupying status', functio
     ]);
 
     // Partial overlap (June 12 to June 16)
-    expect(fn () => Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest2->id,
-        'arrival_date' => '2026-06-12',
-        'departure_date' => '2026-06-16',
-    ]))->toThrow(UnitNotAvailable::class);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest2->id,
+            'arrival_date' => '2026-06-12',
+            'departure_date' => '2026-06-16',
+        ]);
+        $this->fail('Expected UnitNotAvailable was not thrown.');
+    } catch (UnitNotAvailable $e) {
+        expect($e->errors())->toHaveKey('unit_id')
+            ->and($e->errors()['unit_id'][0])->toBe((string) __('lodgekit::reservation.unit_not_available_with_conflict', [
+                'reference' => $existing->reference,
+                'nights' => '2026-06-12, 2026-06-13, 2026-06-14',
+            ]));
+    }
 
     // Exact overlap (June 10 to June 15)
-    expect(fn () => Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest2->id,
-        'arrival_date' => '2026-06-10',
-        'departure_date' => '2026-06-15',
-    ]))->toThrow(UnitNotAvailable::class);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest2->id,
+            'arrival_date' => '2026-06-10',
+            'departure_date' => '2026-06-15',
+        ]);
+        $this->fail('Expected UnitNotAvailable was not thrown.');
+    } catch (UnitNotAvailable $e) {
+        expect($e->errors())->toHaveKey('unit_id')
+            ->and($e->errors()['unit_id'][0])->toBe((string) __('lodgekit::reservation.unit_not_available_with_conflict', [
+                'reference' => $existing->reference,
+                'nights' => '2026-06-10, 2026-06-11, 2026-06-12, 2026-06-13, 2026-06-14',
+            ]));
+    }
 
     // Inside overlap (June 11 to June 13)
-    expect(fn () => Lodgekit::createReservation([
-        'unit_id' => $unit->id,
-        'guest_id' => $guest2->id,
-        'arrival_date' => '2026-06-11',
-        'departure_date' => '2026-06-13',
-    ]))->toThrow(UnitNotAvailable::class);
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest2->id,
+            'arrival_date' => '2026-06-11',
+            'departure_date' => '2026-06-13',
+        ]);
+        $this->fail('Expected UnitNotAvailable was not thrown.');
+    } catch (UnitNotAvailable $e) {
+        expect($e->errors())->toHaveKey('unit_id')
+            ->and($e->errors()['unit_id'][0])->toBe((string) __('lodgekit::reservation.unit_not_available_with_conflict', [
+                'reference' => $existing->reference,
+                'nights' => '2026-06-11, 2026-06-12',
+            ]));
+    }
 })->with([
     [ReservationStatus::Pending],
     [ReservationStatus::Confirmed],
@@ -368,8 +427,65 @@ it('throws an exception after 5 consecutive reference collisions', function () {
                 'arrival_date' => '2026-06-10',
                 'departure_date' => '2026-06-15',
             ]);
-        })->toThrow(RuntimeException::class, 'Failed to generate a unique reservation reference after 5 attempts.');
+        })->toThrow(ReferenceUnavailable::class, 'Failed to generate a unique reservation reference after 5 attempts.');
     } finally {
         Event::forget('eloquent.creating: ' . Reservation::class);
+    }
+});
+
+it('fails with UnitNotAvailable and reports conflicting reservation and nights when losing a race on reservation_nights', function () {
+    $unit = Unit::factory()->create();
+    $guest1 = Guest::factory()->create();
+    $guest2 = Guest::factory()->create();
+
+    $conflictingReservation = Reservation::factory()->create([
+        'unit_id' => $unit->id,
+        'guest_id' => $guest1->id,
+        'arrival_date' => '2026-06-10',
+        'departure_date' => '2026-06-12',
+        'status' => ReservationStatus::Cancelled,
+    ]);
+
+    $initialReservationCount = Reservation::count();
+    $attempts = 0;
+
+    Event::listen('eloquent.creating: ' . Reservation::class, function () use (&$attempts) {
+        $attempts++;
+    });
+
+    Event::listen('eloquent.created: ' . Reservation::class, function () use ($conflictingReservation, $unit) {
+        DB::table('reservation_nights')->insert([
+            'reservation_id' => $conflictingReservation->id,
+            'unit_id' => $unit->id,
+            'night' => '2026-06-10',
+        ]);
+    });
+
+    Event::listen(TransactionRolledBack::class, function () use ($conflictingReservation, $unit) {
+        DB::table('reservation_nights')->insert([
+            'reservation_id' => $conflictingReservation->id,
+            'unit_id' => $unit->id,
+            'night' => '2026-06-10',
+        ]);
+    });
+
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest2->id,
+            'arrival_date' => '2026-06-10',
+            'departure_date' => '2026-06-12',
+        ]);
+        $this->fail('Expected UnitNotAvailable was not thrown.');
+    } catch (UnitNotAvailable $e) {
+        expect($attempts)->toBe(1)
+            ->and(Reservation::count())->toBe($initialReservationCount)
+            ->and($e->errors())->toHaveKey('unit_id')
+            ->and($e->errors()['unit_id'][0])->toContain($conflictingReservation->reference)
+            ->and($e->errors()['unit_id'][0])->toContain('2026-06-10');
+    } finally {
+        Event::forget('eloquent.creating: ' . Reservation::class);
+        Event::forget('eloquent.created: ' . Reservation::class);
+        Event::forget(TransactionRolledBack::class);
     }
 });

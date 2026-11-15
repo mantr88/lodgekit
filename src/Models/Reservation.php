@@ -139,16 +139,6 @@ class Reservation extends Model
         return $this->nightly_rate * $this->nights;
     }
 
-    public function nights(): int
-    {
-        return $this->nights;
-    }
-
-    public function total(): int
-    {
-        return $this->total;
-    }
-
     protected static function booted(): void
     {
         static::updating(function (self $reservation): void {

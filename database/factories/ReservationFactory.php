@@ -72,7 +72,7 @@ class ReservationFactory extends Factory
                     $current = $current->addDay();
                 }
                 if (! empty($nights)) {
-                    $nightModel::query()->insertOrIgnore($nights);
+                    $nightModel::query()->insert($nights);
                 }
             }
         });

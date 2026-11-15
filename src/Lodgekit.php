@@ -14,6 +14,7 @@ use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Exceptions\PropertyAlreadyConfigured;
 use Lodgekit\Exceptions\PropertyNotConfigured;
 use Lodgekit\Exceptions\ReferenceCollisionException;
+use Lodgekit\Exceptions\ReferenceUnavailable;
 use Lodgekit\Exceptions\UnitNotAvailable;
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
@@ -21,7 +22,6 @@ use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\Unit;
 use Lodgekit\Support\Reference;
-use RuntimeException;
 
 /**
  * The public PHP entry point of the free edition.
@@ -191,7 +191,7 @@ final class Lodgekit
             throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.children_min')]);
         }
         if (($adults + $children) > $roomType->max_occupancy) {
-            throw ValidationException::withMessages(['occupancy' => (string) __('lodgekit::reservation.max_occupancy_exceeded', ['max' => $roomType->max_occupancy])]);
+            throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.max_occupancy_exceeded', ['max' => $roomType->max_occupancy])]);
         }
 
         // 6. Status
@@ -308,19 +308,11 @@ final class Lodgekit
                 return $reservation;
             } catch (ReferenceCollisionException $e) {
                 if ($attempt >= $maxReferenceAttempts) {
-                    throw new RuntimeException('Failed to generate a unique reservation reference after 5 attempts.', 0, $e);
+                    throw ReferenceUnavailable::afterAttempts($maxReferenceAttempts, $e);
                 }
 
                 continue;
             } catch (UniqueConstraintViolationException $e) {
-                if (self::isReferenceCollision($e)) {
-                    if ($attempt >= $maxReferenceAttempts) {
-                        throw new RuntimeException('Failed to generate a unique reservation reference after 5 attempts.', 0, $e);
-                    }
-
-                    continue;
-                }
-
                 // Losing race caught outside transaction (ADR-0003)
                 /** @var ReservationNight|null $conflictingNight */
                 $conflictingNight = $nightModel::query()
@@ -335,21 +327,6 @@ final class Lodgekit
     }
 
     /**
-     * Checks if a unique constraint exception was caused by reference column collision.
-     */
-    private static function isReferenceCollision(UniqueConstraintViolationException $e): bool
-    {
-        $sql = strtolower($e->getSql());
-        if ($sql !== '') {
-            return ! str_contains($sql, 'reservation_nights');
-        }
-
-        $message = strtolower($e->getMessage());
-
-        return str_contains($message, 'reference') && ! str_contains($message, 'reservation_nights');
-    }
-
-    /**
      * Draws an unused reference code, checking that it is free before transaction (GLOSSARY.md).
      */
     private static function drawFreeReference(): string
@@ -357,11 +334,14 @@ final class Lodgekit
         /** @var class-string<Reservation> $reservationModel */
         $reservationModel = ModelMap::resolve('reservation');
 
-        do {
+        for ($i = 0; $i < 5; $i++) {
             $code = Reference::generate();
-        } while ($reservationModel::query()->where('reference', $code)->exists());
+            if (! $reservationModel::query()->where('reference', $code)->exists()) {
+                return $code;
+            }
+        }
 
-        return $code;
+        throw ReferenceUnavailable::afterAttempts(5);
     }
 
     /**
@@ -383,6 +363,7 @@ final class Lodgekit
                 ->whereIn('night', $nights)
                 ->orderBy('night')
                 ->pluck('night')
+                ->map(fn ($night): string => $night instanceof \DateTimeInterface ? $night->format('Y-m-d') : substr((string) $night, 0, 10))
                 ->all();
         }
 
