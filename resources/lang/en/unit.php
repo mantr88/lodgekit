@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'navigation_label' => 'Units',
+    'model_label' => 'Unit',
+    'plural_model_label' => 'Units',
+    'fields' => [
+        'name' => 'Name',
+        'room_type' => 'Room type',
+        'status' => 'Status',
+    ],
+    'status' => [
+        'on_sale' => 'On sale',
+        'withdrawn' => 'Withdrawn',
+    ],
+    'filters' => [
+        'room_type' => 'Room type',
+        'withdrawn' => 'Withdrawn',
+        'all' => 'All units',
+        'withdrawn_true' => 'Withdrawn only',
+        'withdrawn_false' => 'On sale only',
+    ],
+    'actions' => [
+        'withdraw' => 'Withdraw',
+        'return_to_sale' => 'Return to sale',
+    ],
+];

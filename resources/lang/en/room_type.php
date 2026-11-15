@@ -10,4 +10,7 @@ return [
         'max_occupancy' => 'Max occupancy',
         'base_price' => 'Base price',
     ],
+    'notifications' => [
+        'cannot_delete_with_units' => 'Cannot delete room type with units assigned to it.',
+    ],
 ];

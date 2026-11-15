@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Lodgekit\Filament\Resources\RoomTypeResource\Pages;
 
-use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 use Lodgekit\Filament\Resources\RoomTypeResource;
 
@@ -15,7 +14,7 @@ class EditRoomType extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            RoomTypeResource::deleteAction(),
         ];
     }
 }

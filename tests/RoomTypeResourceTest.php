@@ -9,6 +9,7 @@ use Lodgekit\Filament\Resources\RoomTypeResource\Pages\CreateRoomType;
 use Lodgekit\Filament\Resources\RoomTypeResource\Pages\EditRoomType;
 use Lodgekit\Filament\Resources\RoomTypeResource\Pages\ListRoomTypes;
 use Lodgekit\Models\RoomType;
+use Lodgekit\Models\Unit;
 use Lodgekit\Tests\Support\CustomRoomType;
 use Lodgekit\Tests\Support\TestUser;
 
@@ -128,6 +129,56 @@ it('can delete a room type from the edit page', function () {
         ->callAction('delete');
 
     expect(RoomType::query()->count())->toBe(0);
+});
+
+it('can delete a room type without units via table action', function () {
+    createTestProperty();
+
+    $roomType = RoomType::factory()->create();
+
+    livewire(ListRoomTypes::class)
+        ->callTableAction('delete', $roomType);
+
+    expect(RoomType::query()->count())->toBe(0);
+});
+
+it('does not delete a room type with units via table action and shows notification', function () {
+    createTestProperty();
+
+    $roomType = RoomType::factory()->create();
+    Unit::factory()->create(['room_type_id' => $roomType->id]);
+
+    livewire(ListRoomTypes::class)
+        ->callTableAction('delete', $roomType)
+        ->assertNotified(__('lodgekit::room_type.notifications.cannot_delete_with_units'));
+
+    expect(RoomType::query()->whereKey($roomType->getKey())->exists())->toBeTrue();
+});
+
+it('does not delete a room type with units from the edit page and shows notification', function () {
+    createTestProperty();
+
+    $roomType = RoomType::factory()->create();
+    Unit::factory()->create(['room_type_id' => $roomType->id]);
+
+    livewire(EditRoomType::class, ['record' => $roomType->getKey()])
+        ->callAction('delete')
+        ->assertNotified(__('lodgekit::room_type.notifications.cannot_delete_with_units'));
+
+    expect(RoomType::query()->whereKey($roomType->getKey())->exists())->toBeTrue();
+});
+
+it('does not bulk delete room types with units and shows notification', function () {
+    createTestProperty();
+
+    $roomType = RoomType::factory()->create();
+    Unit::factory()->create(['room_type_id' => $roomType->id]);
+
+    livewire(ListRoomTypes::class)
+        ->callTableBulkAction('delete', [$roomType])
+        ->assertNotified(__('lodgekit::room_type.notifications.cannot_delete_with_units'));
+
+    expect(RoomType::query()->whereKey($roomType->getKey())->exists())->toBeTrue();
 });
 
 it('puts the resource in the navigation group given to the plugin', function () {

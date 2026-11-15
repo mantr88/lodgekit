@@ -6,7 +6,9 @@ namespace Lodgekit\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Lodgekit\Database\Factories\RoomTypeFactory;
+use Lodgekit\ModelMap;
 
 /**
  * A category of interchangeable units sharing capacity and base price (GLOSSARY.md).
@@ -32,6 +34,17 @@ class RoomType extends Model
         'max_occupancy',
         'base_price',
     ];
+
+    /**
+     * @return HasMany<Unit, $this>
+     */
+    public function units(): HasMany
+    {
+        /** @var class-string<Unit> $model */
+        $model = ModelMap::resolve('unit');
+
+        return $this->hasMany($model, 'room_type_id');
+    }
 
     /**
      * @return array<string, array<int, mixed>>

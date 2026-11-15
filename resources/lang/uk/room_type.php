@@ -10,4 +10,7 @@ return [
         'max_occupancy' => 'Макс. місткість',
         'base_price' => 'Базова ціна',
     ],
+    'notifications' => [
+        'cannot_delete_with_units' => 'Неможливо видалити тип номера, до якого прив\'язані юніти.',
+    ],
 ];

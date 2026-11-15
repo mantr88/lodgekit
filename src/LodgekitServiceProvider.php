@@ -38,6 +38,7 @@ class LodgekitServiceProvider extends PackageServiceProvider
         return [
             'create_properties_table',
             'create_room_types_table',
+            'create_units_table',
             'create_guests_table',
         ];
     }
