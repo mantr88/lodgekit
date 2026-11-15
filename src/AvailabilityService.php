@@ -35,7 +35,7 @@ class AvailabilityService
         Lodgekit::property();
 
         $unitModel = $this->resolveUnit($unit);
-        if ($unitModel === null || $unitModel->isWithdrawn()) {
+        if (! $unitModel instanceof Unit || $unitModel->isWithdrawn()) {
             return false;
         }
 
@@ -85,7 +85,7 @@ class AvailabilityService
         Reservation | int | null $ignoreReservation = null,
     ): ?Reservation {
         $unitModel = $this->resolveUnit($unit);
-        if ($unitModel === null) {
+        if (! $unitModel instanceof Unit) {
             return null;
         }
 
@@ -133,12 +133,11 @@ class AvailabilityService
         $unitClass = ModelMap::resolve('unit');
 
         $roomTypeModel = $this->resolveRoomType($roomType);
-        if ($roomTypeModel === null) {
+        if (! $roomTypeModel instanceof RoomType) {
             /** @var Collection<int, Unit> */
             return $unitClass::query()->whereRaw('1 = 0')->get();
         }
 
-        $adults = 1;
         if (is_array($adultsOrPartySize)) {
             $adults = (int) ($adultsOrPartySize['adults'] ?? 1);
             $children = (int) ($adultsOrPartySize['children'] ?? 0);

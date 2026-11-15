@@ -367,7 +367,7 @@ final class Lodgekit
                 }
 
                 continue;
-            } catch (UniqueConstraintViolationException $e) {
+            } catch (UniqueConstraintViolationException) {
                 // Losing race caught outside transaction (ADR-0003)
                 /** @var ReservationNight|null $conflictingNight */
                 $conflictingNight = $nightModel::query()
