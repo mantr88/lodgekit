@@ -7,7 +7,7 @@ A booking engine for small lodging properties (guest houses, mini-hotels) inside
 ### Inventory
 
 **Property**:
-One lodging business at one address, owning its room types and through them its units. It sets the time zone, currency and check-in/check-out hours. The free edition holds exactly one property.
+One lodging business at one address, owning its room types and through them its units. It sets the time zone, currency and check-in/check-out hours. The free edition holds exactly one property, which exists only once staff have set it up explicitly; until then nothing else in Lodgekit can be used. Its currency can no longer change once any reservation exists.
 _Avoid_: Hotel, object, establishment, tenant
 
 **Unit**:
@@ -64,7 +64,7 @@ A reservation withdrawn before check-in. It occupies no nights. Staff may reopen
 A reservation whose guest never arrived, marked by staff on or after the arrival date (before it, the guest's refusal is a cancellation). It occupies no nights. Staff may reopen it.
 
 **Nightly rate**:
-The price of one night agreed for a specific reservation. It starts as the room type's base price at creation and staff may change it.
+The price of one night agreed for a specific reservation. It starts as the room type's base price at creation and staff may change it. It may be zero, for a free stay.
 _Avoid_: Price, tariff, rate plan (rate plans are a separate Pro concept)
 
 **Reservation total**:
@@ -109,7 +109,7 @@ Any user of the panel who manages the property. Lodgekit defines no roles of its
 _Avoid_: Admin, receptionist, operator, user
 
 **Action history**:
-The record, on each reservation, of which staff member performed which reservation action and when. Edits to fields are not part of it.
+The record, on each reservation, of which staff member performed which reservation action and when. Every action is kept in order, repeats included (Cancel, Reopen, Cancel shows three entries). Creating the reservation and editing its fields are not part of it. An action performed outside the panel, such as by a console command, names no staff member.
 _Avoid_: Audit log, activity log
 
 ### Daily operations
