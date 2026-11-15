@@ -7,6 +7,7 @@ use Lodgekit\Lodgekit;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\RoomType;
+use Lodgekit\Models\Unit;
 use Lodgekit\Tests\Support\AddressRequiredProperty;
 use Lodgekit\Tests\Support\CustomProperty;
 use Lodgekit\Tests\Support\CustomRoomType;
@@ -14,6 +15,7 @@ use Lodgekit\Tests\Support\CustomRoomType;
 it('resolves every Lodgekit model to a default class', function () {
     expect(ModelMap::resolve('property'))->toBe(Property::class)
         ->and(ModelMap::resolve('room_type'))->toBe(RoomType::class)
+        ->and(ModelMap::resolve('unit'))->toBe(Unit::class)
         ->and(array_keys(config('lodgekit.models')))->toEqualCanonicalizing(ModelMap::keys());
 });
 

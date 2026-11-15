@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'navigation_label' => 'Юніти',
+    'model_label' => 'Юніт',
+    'plural_model_label' => 'Юніти',
+    'fields' => [
+        'name' => 'Назва',
+        'room_type' => 'Тип номера',
+        'status' => 'Статус',
+    ],
+    'status' => [
+        'on_sale' => 'У продажу',
+        'withdrawn' => 'Виведено з продажу',
+    ],
+    'filters' => [
+        'room_type' => 'Тип номера',
+        'withdrawn' => 'Виведено з продажу',
+        'all' => 'Усі юніти',
+        'withdrawn_true' => 'Лише виведені',
+        'withdrawn_false' => 'Лише у продажу',
+    ],
+    'actions' => [
+        'withdraw' => 'Вивести з продажу',
+        'return_to_sale' => 'Повернути у продаж',
+    ],
+];
