@@ -35,6 +35,8 @@ class LodgekitServiceProvider extends PackageServiceProvider
      */
     protected function getMigrations(): array
     {
-        return [];
+        return [
+            'create_properties_table',
+        ];
     }
 }

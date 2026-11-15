@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lodgekit;
+
+use Illuminate\Database\Eloquent\Model;
+use Lodgekit\Exceptions\InvalidModelReplacement;
+use Lodgekit\Exceptions\UnknownModel;
+
+/**
+ * The one place that turns a Lodgekit model key into a class (ADR-0002).
+ */
+final class ModelMap
+{
+    /**
+     * The packaged defaults, read from the package config file so that a host
+     * config which lists only some models still resolves the rest.
+     *
+     * @return array<string, class-string<Model>>
+     */
+    public static function defaults(): array
+    {
+        /** @var array{models: array<string, class-string<Model>>} $config */
+        $config = require __DIR__ . '/../config/lodgekit.php';
+
+        return $config['models'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function keys(): array
+    {
+        return array_keys(self::defaults());
+    }
+
+    /**
+     * @return class-string<Model>
+     */
+    public static function resolve(string $key): string
+    {
+        $default = self::defaults()[$key] ?? throw UnknownModel::forKey($key);
+
+        /** @var class-string<Model> $configured */
+        $configured = config('lodgekit.models.' . $key, $default);
+
+        if ($configured !== $default && ! is_a($configured, $default, true)) {
+            throw InvalidModelReplacement::forKey($key, $configured, $default);
+        }
+
+        return $configured;
+    }
+}

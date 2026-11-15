@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\LivewireServiceProvider;
 use Lodgekit\LodgekitServiceProvider;
+use Lodgekit\Tests\Support\AdminPanelProvider;
 use Orchestra\Testbench\Concerns\WithWorkbench;
 use Orchestra\Testbench\TestCase as Orchestra;
 use RyanChandler\BladeCaptureDirective\BladeCaptureDirectiveServiceProvider;
@@ -52,6 +53,7 @@ class TestCase extends Orchestra
             TablesServiceProvider::class,
             WidgetsServiceProvider::class,
             LodgekitServiceProvider::class,
+            AdminPanelProvider::class,
         ];
 
         sort($providers);
@@ -62,6 +64,7 @@ class TestCase extends Orchestra
     public function getEnvironmentSetUp($app): void
     {
         $app['config']->set('database.default', 'testing');
+        $app['config']->set('app.key', 'base64:' . base64_encode(str_repeat('k', 32)));
     }
 
     protected function defineDatabaseMigrations(): void
