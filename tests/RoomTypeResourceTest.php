@@ -8,8 +8,6 @@ use Lodgekit\Filament\Resources\RoomTypeResource;
 use Lodgekit\Filament\Resources\RoomTypeResource\Pages\CreateRoomType;
 use Lodgekit\Filament\Resources\RoomTypeResource\Pages\EditRoomType;
 use Lodgekit\Filament\Resources\RoomTypeResource\Pages\ListRoomTypes;
-use Lodgekit\Lodgekit;
-use Lodgekit\Models\Property;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Tests\Support\CustomRoomType;
 use Lodgekit\Tests\Support\TestUser;
@@ -21,17 +19,6 @@ beforeEach(function () {
 
     $this->actingAs(TestUser::make());
 });
-
-function createTestProperty(): Property
-{
-    return Lodgekit::createProperty([
-        'name' => 'Villa Rosa',
-        'timezone' => 'Europe/Kyiv',
-        'currency' => 'UAH',
-        'check_in_hour' => 14,
-        'check_out_hour' => 12,
-    ]);
-}
 
 it('registers the resource in the panel', function () {
     expect(Filament::getCurrentPanel()->getResources())->toContain(RoomTypeResource::class);

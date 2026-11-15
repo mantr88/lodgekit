@@ -1,5 +1,6 @@
 <?php
 
+use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\RoomType;
 
@@ -24,7 +25,7 @@ return [
         'property' => Property::class,
         'room_type' => RoomType::class,
         'unit' => 'Lodgekit\Models\Unit',
-        'guest' => 'Lodgekit\Models\Guest',
+        'guest' => Guest::class,
         'reservation' => 'Lodgekit\Models\Reservation',
         'reservation_night' => 'Lodgekit\Models\ReservationNight',
         'reservation_action' => 'Lodgekit\Models\ReservationAction',

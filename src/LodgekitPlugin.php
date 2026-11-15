@@ -5,6 +5,7 @@ namespace Lodgekit;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Lodgekit\Filament\Pages\PropertySettings;
+use Lodgekit\Filament\Resources\GuestResource;
 use Lodgekit\Filament\Resources\RoomTypeResource;
 use UnitEnum;
 
@@ -25,6 +26,7 @@ class LodgekitPlugin implements Plugin
             ])
             ->resources([
                 RoomTypeResource::class,
+                GuestResource::class,
             ]);
     }
 

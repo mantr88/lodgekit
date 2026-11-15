@@ -19,4 +19,5 @@ it('ships the same translation keys in English and Ukrainian', function (string 
 })->with([
     'property.php',
     'room_type.php',
+    'guest.php',
 ]);
