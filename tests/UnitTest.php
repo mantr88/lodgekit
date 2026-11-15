@@ -1,12 +1,14 @@
 <?php
 
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 use Lodgekit\Tests\Support\CustomUnit;
 
-it('stores name unique within property and room type', function () {
+it('stores a name and a room type and starts on sale', function () {
     $roomType = RoomType::factory()->create();
 
     $unit = Unit::create([
@@ -93,4 +95,40 @@ it('creates the replacement model through the factory when configured in model m
 
     expect($unit)->toBeInstanceOf(CustomUnit::class)
         ->and(ModelMap::resolve('unit'))->toBe(CustomUnit::class);
+});
+
+it('fails validation when unit name is duplicated', function () {
+    $roomType = RoomType::factory()->create();
+    Unit::factory()->create(['name' => '101', 'room_type_id' => $roomType->id]);
+
+    $rules = Unit::validationRules();
+
+    expect(fn () => Validator::make([
+        'name' => '101',
+        'room_type_id' => $roomType->id,
+    ], $rules)->validate())->toThrow(ValidationException::class);
+});
+
+it('passes validation when ignoreId matches existing unit id', function () {
+    $roomType = RoomType::factory()->create();
+    $existing = Unit::factory()->create(['name' => '101', 'room_type_id' => $roomType->id]);
+
+    $rules = Unit::validationRules($existing->id);
+
+    $validated = Validator::make([
+        'name' => '101',
+        'room_type_id' => $roomType->id,
+    ], $rules)->validate();
+
+    expect($validated['name'])->toBe('101')
+        ->and($validated['room_type_id'])->toBe($roomType->id);
+});
+
+it('fails validation when room type does not exist', function () {
+    $rules = Unit::validationRules();
+
+    expect(fn () => Validator::make([
+        'name' => '102',
+        'room_type_id' => 999999,
+    ], $rules)->validate())->toThrow(ValidationException::class);
 });

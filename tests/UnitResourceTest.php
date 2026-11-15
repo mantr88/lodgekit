@@ -62,7 +62,9 @@ it('lists units in the table and visibly marks withdrawn units', function () {
     livewire(ListUnits::class)
         ->assertCanSeeTableRecords([$activeUnit, $withdrawnUnit])
         ->assertTableColumnStateSet('is_withdrawn', false, $activeUnit)
-        ->assertTableColumnStateSet('is_withdrawn', true, $withdrawnUnit);
+        ->assertTableColumnStateSet('is_withdrawn', true, $withdrawnUnit)
+        ->assertTableColumnFormattedStateSet('is_withdrawn', __('lodgekit::unit.status.on_sale'), $activeUnit)
+        ->assertTableColumnFormattedStateSet('is_withdrawn', __('lodgekit::unit.status.withdrawn'), $withdrawnUnit);
 });
 
 it('creates a unit with name and room type', function () {
@@ -279,6 +281,45 @@ it('creates the replacement model when one is configured in model map', function
     expect(CustomUnit::query()->where('name', 'Custom Unit 1')->first())
         ->toBeInstanceOf(CustomUnit::class);
 });
+
+it('hides withdraw and returnToSale actions when update policy denies update', function () {
+    createTestProperty();
+
+    Gate::policy(Unit::class, ViewOnlyUnitPolicy::class);
+
+    $roomType = RoomType::factory()->create();
+    $activeUnit = Unit::factory()->create(['name' => 'Active Unit', 'room_type_id' => $roomType->id, 'is_withdrawn' => false]);
+    $withdrawnUnit = Unit::factory()->withdrawn()->create(['name' => 'Withdrawn Unit', 'room_type_id' => $roomType->id]);
+
+    livewire(ListUnits::class)
+        ->assertTableActionHidden('withdraw', $activeUnit)
+        ->assertTableActionHidden('returnToSale', $activeUnit)
+        ->assertTableActionHidden('withdraw', $withdrawnUnit)
+        ->assertTableActionHidden('returnToSale', $withdrawnUnit);
+});
+
+class ViewOnlyUnitPolicy
+{
+    public function viewAny(?User $user): bool
+    {
+        return true;
+    }
+
+    public function create(?User $user): bool
+    {
+        return false;
+    }
+
+    public function update(?User $user, Unit $unit): bool
+    {
+        return false;
+    }
+
+    public function delete(?User $user, Unit $unit): bool
+    {
+        return false;
+    }
+}
 
 class DenyUnitPolicy
 {

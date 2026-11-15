@@ -10,11 +10,13 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Lodgekit\Filament\Resources\RoomTypeResource\Pages;
 use Lodgekit\Http\Middleware\EnsurePropertyIsConfigured;
 use Lodgekit\Lodgekit;
@@ -108,13 +110,45 @@ class RoomTypeResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                static::deleteAction(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    static::deleteBulkAction(),
                 ]),
             ]);
+    }
+
+    public static function deleteAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->before(function (DeleteAction $action, RoomType $record): void {
+                if ($record->units()->exists()) {
+                    Notification::make()
+                        ->danger()
+                        ->title(__('lodgekit::room_type.notifications.cannot_delete_with_units'))
+                        ->send();
+
+                    $action->cancel();
+                }
+            });
+    }
+
+    public static function deleteBulkAction(): DeleteBulkAction
+    {
+        return DeleteBulkAction::make()
+            ->before(function (DeleteBulkAction $action, EloquentCollection $records): void {
+                foreach ($records as $record) {
+                    if ($record instanceof RoomType && $record->units()->exists()) {
+                        Notification::make()
+                            ->danger()
+                            ->title(__('lodgekit::room_type.notifications.cannot_delete_with_units'))
+                            ->send();
+
+                        $action->cancel();
+                    }
+                }
+            });
     }
 
     public static function getPages(): array

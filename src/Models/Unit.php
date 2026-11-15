@@ -105,14 +105,6 @@ class Unit extends Model
         return $this;
     }
 
-    /**
-     * Alias for returnToSale.
-     */
-    public function return_to_sale(): static
-    {
-        return $this->returnToSale();
-    }
-
     protected static function newFactory(): UnitFactory
     {
         return UnitFactory::new();

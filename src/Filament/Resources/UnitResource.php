@@ -20,6 +20,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Lodgekit\Filament\Resources\UnitResource\Pages\CreateUnit;
 use Lodgekit\Filament\Resources\UnitResource\Pages\EditUnit;
 use Lodgekit\Filament\Resources\UnitResource\Pages\ListUnits;
@@ -121,20 +122,8 @@ class UnitResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                Action::make('withdraw')
-                    ->label(__('lodgekit::unit.actions.withdraw'))
-                    ->icon(Heroicon::OutlinedNoSymbol)
-                    ->color('warning')
-                    ->requiresConfirmation()
-                    ->visible(fn (Unit $record): bool => ! $record->isWithdrawn())
-                    ->action(fn (Unit $record): Unit => $record->withdraw()),
-                Action::make('returnToSale')
-                    ->label(__('lodgekit::unit.actions.return_to_sale'))
-                    ->icon(Heroicon::OutlinedArrowPath)
-                    ->color('success')
-                    ->requiresConfirmation()
-                    ->visible(fn (Unit $record): bool => $record->isWithdrawn())
-                    ->action(fn (Unit $record): Unit => $record->returnToSale()),
+                static::withdrawAction(),
+                static::returnToSaleAction(),
                 DeleteAction::make(),
             ])
             ->toolbarActions([
@@ -142,6 +131,30 @@ class UnitResource extends Resource
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    public static function withdrawAction(): Action
+    {
+        return Action::make('withdraw')
+            ->label(__('lodgekit::unit.actions.withdraw'))
+            ->icon(Heroicon::OutlinedNoSymbol)
+            ->color('warning')
+            ->requiresConfirmation()
+            ->authorize(fn (Model $record): bool => static::can('update', $record))
+            ->visible(fn (Unit $record): bool => ! $record->isWithdrawn())
+            ->action(fn (Unit $record): Unit => $record->withdraw());
+    }
+
+    public static function returnToSaleAction(): Action
+    {
+        return Action::make('returnToSale')
+            ->label(__('lodgekit::unit.actions.return_to_sale'))
+            ->icon(Heroicon::OutlinedArrowPath)
+            ->color('success')
+            ->requiresConfirmation()
+            ->authorize(fn (Model $record): bool => static::can('update', $record))
+            ->visible(fn (Unit $record): bool => $record->isWithdrawn())
+            ->action(fn (Unit $record): Unit => $record->returnToSale());
     }
 
     /**
