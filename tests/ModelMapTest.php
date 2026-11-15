@@ -5,7 +5,10 @@ use Lodgekit\Exceptions\InvalidModelReplacement;
 use Lodgekit\Exceptions\UnknownModel;
 use Lodgekit\Lodgekit;
 use Lodgekit\ModelMap;
+use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
+use Lodgekit\Models\Reservation;
+use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 use Lodgekit\Tests\Support\AddressRequiredProperty;
@@ -16,6 +19,9 @@ it('resolves every Lodgekit model to a default class', function () {
     expect(ModelMap::resolve('property'))->toBe(Property::class)
         ->and(ModelMap::resolve('room_type'))->toBe(RoomType::class)
         ->and(ModelMap::resolve('unit'))->toBe(Unit::class)
+        ->and(ModelMap::resolve('guest'))->toBe(Guest::class)
+        ->and(ModelMap::resolve('reservation'))->toBe(Reservation::class)
+        ->and(ModelMap::resolve('reservation_night'))->toBe(ReservationNight::class)
         ->and(array_keys(config('lodgekit.models')))->toEqualCanonicalizing(ModelMap::keys());
 });
 
@@ -44,6 +50,11 @@ it('refuses a replacement that does not extend the model it replaces', function 
 
     expect(fn () => ModelMap::resolve('room_type'))
         ->toThrow(InvalidModelReplacement::class, 'must extend ' . RoomType::class);
+
+    config()->set('lodgekit.models.reservation', stdClass::class);
+
+    expect(fn () => ModelMap::resolve('reservation'))
+        ->toThrow(InvalidModelReplacement::class, 'must extend ' . Reservation::class);
 });
 
 it('refuses an unknown model key', function () {

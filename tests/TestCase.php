@@ -64,6 +64,7 @@ class TestCase extends Orchestra
     public function getEnvironmentSetUp($app): void
     {
         $app['config']->set('database.default', 'testing');
+        $app['config']->set('database.connections.testing.foreign_key_constraints', true);
         $app['config']->set('app.key', 'base64:' . base64_encode(str_repeat('k', 32)));
     }
 

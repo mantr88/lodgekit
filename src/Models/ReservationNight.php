@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lodgekit\Models;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Lodgekit\ModelMap;
+
+/**
+ * One night of a reservation on a unit (ADR-0003).
+ *
+ * @property int $id
+ * @property int $reservation_id
+ * @property int $unit_id
+ * @property CarbonImmutable $night
+ * @property-read Reservation $reservation
+ * @property-read Unit $unit
+ */
+class ReservationNight extends Model
+{
+    public $timestamps = false;
+
+    protected $table = 'reservation_nights';
+
+    protected $fillable = [
+        'reservation_id',
+        'unit_id',
+        'night',
+    ];
+
+    /**
+     * @return BelongsTo<Reservation, $this>
+     */
+    public function reservation(): BelongsTo
+    {
+        /** @var class-string<Reservation> $model */
+        $model = ModelMap::resolve('reservation');
+
+        return $this->belongsTo($model, 'reservation_id');
+    }
+
+    /**
+     * @return BelongsTo<Unit, $this>
+     */
+    public function unit(): BelongsTo
+    {
+        /** @var class-string<Unit> $model */
+        $model = ModelMap::resolve('unit');
+
+        return $this->belongsTo($model, 'unit_id');
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'reservation_id' => 'integer',
+            'unit_id' => 'integer',
+            'night' => 'immutable_date',
+        ];
+    }
+}

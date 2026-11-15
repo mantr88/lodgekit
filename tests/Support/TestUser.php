@@ -8,6 +8,10 @@ use Illuminate\Foundation\Auth\User;
 
 class TestUser extends User implements FilamentUser
 {
+    protected $table = 'users';
+
+    protected $guarded = [];
+
     public static function make(): static
     {
         return (new static)->forceFill([
