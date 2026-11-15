@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Lodgekit;
 
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +22,9 @@ use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationNight;
+use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
+use Lodgekit\Support\Money;
 use Lodgekit\Support\Reference;
 
 /**
@@ -116,6 +120,65 @@ final class Lodgekit
         $model = ModelMap::resolve('reservation');
 
         return $model::findByReference($reference);
+    }
+
+    /**
+     * The public availability service (GLOSSARY.md, ADR-0001, ADR-0003).
+     */
+    public static function availability(): AvailabilityService
+    {
+        /** @var AvailabilityService */
+        return app(AvailabilityService::class);
+    }
+
+    /**
+     * The public quote service (GLOSSARY.md, ADR-0004).
+     */
+    public static function quote(): QuoteService
+    {
+        /** @var QuoteService */
+        return app(QuoteService::class);
+    }
+
+    /**
+     * Answers whether a unit is free for a range of nights (GLOSSARY.md, ADR-0001, ADR-0003).
+     *
+     * @param  DateTimeInterface|string|array<string>  $arrivalDateOrNights
+     */
+    public static function isUnitFree(
+        Unit | int $unit,
+        DateTimeInterface | string | array $arrivalDateOrNights,
+        DateTimeInterface | string | null $departureDate = null,
+        Reservation | int | null $ignoreReservation = null,
+    ): bool {
+        return self::availability()->isUnitFree($unit, $arrivalDateOrNights, $departureDate, $ignoreReservation);
+    }
+
+    /**
+     * Finds which units of a room type are free and fit a party size for given dates (GLOSSARY.md, ADR-0001).
+     *
+     * @param  int|array{adults?: int, children?: int}  $adultsOrPartySize
+     * @return Collection<int, Unit>
+     */
+    public static function freeUnits(
+        RoomType | int $roomType,
+        DateTimeInterface | string $arrivalDate,
+        DateTimeInterface | string $departureDate,
+        int | array $adultsOrPartySize = 1,
+        int $children = 0,
+    ): Collection {
+        return self::availability()->freeUnits($roomType, $arrivalDate, $departureDate, $adultsOrPartySize, $children);
+    }
+
+    /**
+     * Returns base price times nights for a room type and dates, in the property currency (GLOSSARY.md, ADR-0004).
+     */
+    public static function quoteRoomType(
+        RoomType | Unit | int $roomType,
+        DateTimeInterface | string | int $arrivalDateOrNights,
+        DateTimeInterface | string | null $departureDate = null,
+    ): Money {
+        return self::quote()->quote($roomType, $arrivalDateOrNights, $departureDate);
     }
 
     /**
@@ -229,17 +292,9 @@ final class Lodgekit
         }
 
         // 10. Friendly pre-check for availability
-        if ($status->occupiesNights()) {
-            /** @var ReservationNight|null $conflict */
-            $conflict = $nightModel::query()
-                ->where('unit_id', $unit->id)
-                ->whereIn('night', $nights)
-                ->with('reservation')
-                ->first();
-
-            if ($conflict !== null) {
-                self::failUnavailableUnit($conflict->reservation, $nights);
-            }
+        if ($status->occupiesNights() && ! self::availability()->isUnitFree($unit, $nights)) {
+            $conflict = self::availability()->findConflictingReservation($unit, $nights);
+            self::failUnavailableUnit($conflict, $nights);
         }
 
         // 11. Transaction with reference retry
@@ -363,7 +418,7 @@ final class Lodgekit
                 ->whereIn('night', $nights)
                 ->orderBy('night')
                 ->pluck('night')
-                ->map(fn ($night): string => $night instanceof \DateTimeInterface ? $night->format('Y-m-d') : substr((string) $night, 0, 10))
+                ->map(fn ($night): string => $night instanceof DateTimeInterface ? $night->format('Y-m-d') : substr((string) $night, 0, 10))
                 ->all();
         }
 

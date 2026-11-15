@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -21,6 +22,12 @@ it('stores a name and a room type and starts on sale', function () {
         ->room_type_id->toBe($roomType->id)
         ->is_withdrawn->toBeFalse()
         ->isWithdrawn()->toBeFalse();
+});
+
+it('has reservations and reservationNights relations', function () {
+    $unit = Unit::factory()->create();
+    expect($unit->reservations())->toBeInstanceOf(HasMany::class)
+        ->and($unit->reservationNights())->toBeInstanceOf(HasMany::class);
 });
 
 it('belongs to a room type', function () {
