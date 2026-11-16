@@ -30,6 +30,12 @@ class LodgekitServiceProvider extends PackageServiceProvider
             });
     }
 
+    public function packageRegistered(): void
+    {
+        $this->app->singleton(AvailabilityService::class);
+        $this->app->singleton(QuoteService::class);
+    }
+
     /**
      * @return array<string>
      */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lodgekit;
 
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -119,6 +120,24 @@ final class Lodgekit
     }
 
     /**
+     * The public availability service (GLOSSARY.md, ADR-0001, ADR-0003).
+     */
+    public static function availability(): AvailabilityService
+    {
+        /** @var AvailabilityService */
+        return app(AvailabilityService::class);
+    }
+
+    /**
+     * The public quote service (GLOSSARY.md, ADR-0004).
+     */
+    public static function quote(): QuoteService
+    {
+        /** @var QuoteService */
+        return app(QuoteService::class);
+    }
+
+    /**
      * Creates a reservation through the single domain entry point (GLOSSARY.md, ADR-0003).
      *
      * @param  array<string, mixed>  $attributes
@@ -229,17 +248,8 @@ final class Lodgekit
         }
 
         // 10. Friendly pre-check for availability
-        if ($status->occupiesNights()) {
-            /** @var ReservationNight|null $conflict */
-            $conflict = $nightModel::query()
-                ->where('unit_id', $unit->id)
-                ->whereIn('night', $nights)
-                ->with('reservation')
-                ->first();
-
-            if ($conflict !== null) {
-                self::failUnavailableUnit($conflict->reservation, $nights);
-            }
+        if ($status->occupiesNights() && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure)) !== null) {
+            self::failUnavailableUnit($conflict, $nights);
         }
 
         // 11. Transaction with reference retry
@@ -312,7 +322,7 @@ final class Lodgekit
                 }
 
                 continue;
-            } catch (UniqueConstraintViolationException $e) {
+            } catch (UniqueConstraintViolationException) {
                 // Losing race caught outside transaction (ADR-0003)
                 /** @var ReservationNight|null $conflictingNight */
                 $conflictingNight = $nightModel::query()
@@ -363,7 +373,7 @@ final class Lodgekit
                 ->whereIn('night', $nights)
                 ->orderBy('night')
                 ->pluck('night')
-                ->map(fn ($night): string => $night instanceof \DateTimeInterface ? $night->format('Y-m-d') : substr((string) $night, 0, 10))
+                ->map(fn ($night): string => $night instanceof DateTimeInterface ? $night->format('Y-m-d') : substr((string) $night, 0, 10))
                 ->all();
         }
 
