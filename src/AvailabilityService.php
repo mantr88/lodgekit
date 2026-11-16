@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
+use Lodgekit\Exceptions\PropertyNotConfigured;
 use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
@@ -23,136 +25,56 @@ class AvailabilityService
 {
     /**
      * Answers whether a unit is free for a range of nights (GLOSSARY.md, ADR-0001, ADR-0003).
+     * Withdrawn units are never free.
      *
-     * @param  DateTimeInterface|string|array<string>  $arrivalDateOrNights
+     * @throws PropertyNotConfigured
+     * @throws InvalidArgumentException
      */
     public function isUnitFree(
         Unit | int $unit,
-        DateTimeInterface | string | array $arrivalDateOrNights,
-        DateTimeInterface | string | null $departureDate = null,
-        Reservation | int | null $ignoreReservation = null,
+        DateTimeInterface | string $arrival,
+        DateTimeInterface | string $departure,
+        Reservation | int | null $ignore = null,
     ): bool {
-        Lodgekit::property();
-
         $unitModel = $this->resolveUnit($unit);
+        $this->resolveNights($arrival, $departure);
+
         if (! $unitModel instanceof Unit || $unitModel->isWithdrawn()) {
             return false;
         }
 
-        $nights = $this->resolveNights($arrivalDateOrNights, $departureDate);
-        if ($nights === null || count($nights) === 0) {
-            return false;
-        }
-
-        /** @var class-string<ReservationNight> $nightModel */
-        $nightModel = ModelMap::resolve('reservation_night');
-
-        $query = $nightModel::query()
-            ->where('unit_id', $unitModel->id)
-            ->whereIn('night', $nights);
-
-        if ($ignoreReservation !== null) {
-            $ignoreId = $ignoreReservation instanceof Model ? $ignoreReservation->getKey() : $ignoreReservation;
-            $query->where('reservation_id', '!=', $ignoreId);
-        }
-
-        return ! $query->exists();
-    }
-
-    /**
-     * Alias for isUnitFree (GLOSSARY.md).
-     *
-     * @param  DateTimeInterface|string|array<string>  $arrivalDateOrNights
-     */
-    public function isFree(
-        Unit | int $unit,
-        DateTimeInterface | string | array $arrivalDateOrNights,
-        DateTimeInterface | string | null $departureDate = null,
-        Reservation | int | null $ignoreReservation = null,
-    ): bool {
-        return $this->isUnitFree($unit, $arrivalDateOrNights, $departureDate, $ignoreReservation);
-    }
-
-    /**
-     * Finds the first conflicting reservation occupying any of the requested nights on the unit.
-     *
-     * @param  DateTimeInterface|string|array<string>  $arrivalDateOrNights
-     */
-    public function findConflictingReservation(
-        Unit | int $unit,
-        DateTimeInterface | string | array $arrivalDateOrNights,
-        DateTimeInterface | string | null $departureDate = null,
-        Reservation | int | null $ignoreReservation = null,
-    ): ?Reservation {
-        $unitModel = $this->resolveUnit($unit);
-        if (! $unitModel instanceof Unit) {
-            return null;
-        }
-
-        $nights = $this->resolveNights($arrivalDateOrNights, $departureDate);
-        if ($nights === null || count($nights) === 0) {
-            return null;
-        }
-
-        /** @var class-string<ReservationNight> $nightModel */
-        $nightModel = ModelMap::resolve('reservation_night');
-
-        $query = $nightModel::query()
-            ->where('unit_id', $unitModel->id)
-            ->whereIn('night', $nights)
-            ->with('reservation');
-
-        if ($ignoreReservation !== null) {
-            $ignoreId = $ignoreReservation instanceof Model ? $ignoreReservation->getKey() : $ignoreReservation;
-            $query->where('reservation_id', '!=', $ignoreId);
-        }
-
-        /** @var ReservationNight|null $conflict */
-        $conflict = $query->first();
-
-        return $conflict?->reservation;
+        return $this->findConflictingReservation($unitModel, $arrival, $departure, $ignore) === null;
     }
 
     /**
      * Finds which units of a room type are free and fit a party size for given dates (GLOSSARY.md, ADR-0001).
      * Withdrawn units are never offered.
      *
-     * @param  int|array{adults?: int, children?: int}  $adultsOrPartySize
      * @return Collection<int, Unit>
+     *
+     * @throws PropertyNotConfigured
+     * @throws InvalidArgumentException
      */
     public function freeUnits(
         RoomType | int $roomType,
-        DateTimeInterface | string $arrivalDate,
-        DateTimeInterface | string $departureDate,
-        int | array $adultsOrPartySize = 1,
+        DateTimeInterface | string $arrival,
+        DateTimeInterface | string $departure,
+        int $adults,
         int $children = 0,
     ): Collection {
-        Lodgekit::property();
-
         /** @var class-string<Unit> $unitClass */
         $unitClass = ModelMap::resolve('unit');
 
         $roomTypeModel = $this->resolveRoomType($roomType);
+        $nights = $this->resolveNights($arrival, $departure);
+
         if (! $roomTypeModel instanceof RoomType) {
             /** @var Collection<int, Unit> */
             return $unitClass::query()->whereRaw('1 = 0')->get();
         }
 
-        if (is_array($adultsOrPartySize)) {
-            $adults = (int) ($adultsOrPartySize['adults'] ?? 1);
-            $children = (int) ($adultsOrPartySize['children'] ?? 0);
-        } else {
-            $adults = $adultsOrPartySize;
-        }
-
         // Capacity check: room type must fit party size
         if ($adults < 1 || $adults > $roomTypeModel->max_adults || $children < 0 || ($adults + $children) > $roomTypeModel->max_occupancy) {
-            /** @var Collection<int, Unit> */
-            return $unitClass::query()->whereRaw('1 = 0')->get();
-        }
-
-        $nights = $this->resolveNights($arrivalDate, $departureDate);
-        if ($nights === null || count($nights) === 0) {
             /** @var Collection<int, Unit> */
             return $unitClass::query()->whereRaw('1 = 0')->get();
         }
@@ -174,75 +96,85 @@ class AvailabilityService
     }
 
     /**
-     * Alias for freeUnits (GLOSSARY.md).
+     * Finds the first conflicting occupying reservation for a unit and dates, if any.
      *
-     * @param  int|array{adults?: int, children?: int}  $adultsOrPartySize
-     * @return Collection<int, Unit>
-     */
-    public function freeUnitsForRoomType(
-        RoomType | int $roomType,
-        DateTimeInterface | string $arrivalDate,
-        DateTimeInterface | string $departureDate,
-        int | array $adultsOrPartySize = 1,
-        int $children = 0,
-    ): Collection {
-        return $this->freeUnits($roomType, $arrivalDate, $departureDate, $adultsOrPartySize, $children);
-    }
-
-    /**
-     * Alias for freeUnits (GLOSSARY.md).
+     * @internal For use by Lodgekit core reservation entry point.
      *
-     * @param  int|array{adults?: int, children?: int}  $adultsOrPartySize
-     * @return Collection<int, Unit>
+     * @throws PropertyNotConfigured
+     * @throws InvalidArgumentException
      */
-    public function availableUnits(
-        RoomType | int $roomType,
-        DateTimeInterface | string $arrivalDate,
-        DateTimeInterface | string $departureDate,
-        int | array $adultsOrPartySize = 1,
-        int $children = 0,
-    ): Collection {
-        return $this->freeUnits($roomType, $arrivalDate, $departureDate, $adultsOrPartySize, $children);
-    }
+    public function findConflictingReservation(
+        Unit | int $unit,
+        DateTimeInterface | string $arrival,
+        DateTimeInterface | string $departure,
+        Reservation | int | null $ignore = null,
+    ): ?Reservation {
+        $unitModel = $this->resolveUnit($unit);
+        $nights = $this->resolveNights($arrival, $departure);
 
-    /**
-     * Resolves nights array from arrival/departure dates or precomputed nights.
-     *
-     * @param  DateTimeInterface|string|array<string>  $arrivalDateOrNights
-     * @return list<string>|null
-     */
-    public function resolveNights(
-        DateTimeInterface | string | array $arrivalDateOrNights,
-        DateTimeInterface | string | null $departureDate = null,
-    ): ?array {
-        if (is_array($arrivalDateOrNights)) {
-            /** @var list<string> */
-            return array_values($arrivalDateOrNights);
-        }
-
-        $property = Lodgekit::property();
-        $timezone = $property->timezone;
-
-        $arrival = CarbonImmutable::parse((string) $arrivalDateOrNights, $timezone)->startOfDay();
-
-        if ($departureDate === null) {
-            return [$arrival->toDateString()];
-        }
-
-        $departure = CarbonImmutable::parse((string) $departureDate, $timezone)->startOfDay();
-
-        if ($departure->lte($arrival)) {
+        if (! $unitModel instanceof Unit) {
             return null;
         }
 
+        /** @var class-string<ReservationNight> $nightModel */
+        $nightModel = ModelMap::resolve('reservation_night');
+
+        $query = $nightModel::query()
+            ->where('unit_id', $unitModel->id)
+            ->whereIn('night', $nights)
+            ->with('reservation');
+
+        if ($ignore !== null) {
+            $ignoreId = $ignore instanceof Model ? $ignore->getKey() : $ignore;
+            $query->where('reservation_id', '!=', $ignoreId);
+        }
+
+        /** @var ReservationNight|null $conflict */
+        $conflict = $query->first();
+
+        return $conflict?->reservation;
+    }
+
+    /**
+     * Resolves nights array for a date range in the property timezone.
+     *
+     * @return list<string>
+     *
+     * @throws PropertyNotConfigured
+     * @throws InvalidArgumentException
+     */
+    protected function resolveNights(
+        DateTimeInterface | string $arrival,
+        DateTimeInterface | string $departure,
+    ): array {
+        $property = Lodgekit::property();
+        $timezone = $property->timezone;
+
+        $arrivalDate = $this->parseDate($arrival, $timezone);
+        $departureDate = $this->parseDate($departure, $timezone);
+
+        if ($departureDate->lte($arrivalDate)) {
+            throw new InvalidArgumentException('Departure date must be after arrival date.');
+        }
+
         $nights = [];
-        $cursor = $arrival;
-        while ($cursor->lt($departure)) {
+        $cursor = $arrivalDate;
+        while ($cursor->lt($departureDate)) {
             $nights[] = $cursor->toDateString();
             $cursor = $cursor->addDay();
         }
 
         return $nights;
+    }
+
+    /**
+     * Parses a date input into CarbonImmutable at start of day in the property timezone.
+     */
+    protected function parseDate(DateTimeInterface | string $date, string $timezone): CarbonImmutable
+    {
+        $formatted = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : $date;
+
+        return CarbonImmutable::parse($formatted, $timezone)->startOfDay();
     }
 
     /**
@@ -273,18 +205,5 @@ class AvailabilityService
         $model = ModelMap::resolve('room_type');
 
         return $model::query()->find($roomType);
-    }
-
-    /**
-     * Allows static invocations on the service.
-     *
-     * @param  array<mixed>  $arguments
-     */
-    public static function __callStatic(string $method, array $arguments): mixed
-    {
-        /** @var self $instance */
-        $instance = app(static::class);
-
-        return $instance->$method(...$arguments);
     }
 }

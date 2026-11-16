@@ -6,7 +6,6 @@ namespace Lodgekit;
 
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -22,9 +21,7 @@ use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationNight;
-use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
-use Lodgekit\Support\Money;
 use Lodgekit\Support\Reference;
 
 /**
@@ -141,47 +138,6 @@ final class Lodgekit
     }
 
     /**
-     * Answers whether a unit is free for a range of nights (GLOSSARY.md, ADR-0001, ADR-0003).
-     *
-     * @param  DateTimeInterface|string|array<string>  $arrivalDateOrNights
-     */
-    public static function isUnitFree(
-        Unit | int $unit,
-        DateTimeInterface | string | array $arrivalDateOrNights,
-        DateTimeInterface | string | null $departureDate = null,
-        Reservation | int | null $ignoreReservation = null,
-    ): bool {
-        return self::availability()->isUnitFree($unit, $arrivalDateOrNights, $departureDate, $ignoreReservation);
-    }
-
-    /**
-     * Finds which units of a room type are free and fit a party size for given dates (GLOSSARY.md, ADR-0001).
-     *
-     * @param  int|array{adults?: int, children?: int}  $adultsOrPartySize
-     * @return Collection<int, Unit>
-     */
-    public static function freeUnits(
-        RoomType | int $roomType,
-        DateTimeInterface | string $arrivalDate,
-        DateTimeInterface | string $departureDate,
-        int | array $adultsOrPartySize = 1,
-        int $children = 0,
-    ): Collection {
-        return self::availability()->freeUnits($roomType, $arrivalDate, $departureDate, $adultsOrPartySize, $children);
-    }
-
-    /**
-     * Returns base price times nights for a room type and dates, in the property currency (GLOSSARY.md, ADR-0004).
-     */
-    public static function quoteRoomType(
-        RoomType | Unit | int $roomType,
-        DateTimeInterface | string | int $arrivalDateOrNights,
-        DateTimeInterface | string | null $departureDate = null,
-    ): Money {
-        return self::quote()->quote($roomType, $arrivalDateOrNights, $departureDate);
-    }
-
-    /**
      * Creates a reservation through the single domain entry point (GLOSSARY.md, ADR-0003).
      *
      * @param  array<string, mixed>  $attributes
@@ -292,8 +248,7 @@ final class Lodgekit
         }
 
         // 10. Friendly pre-check for availability
-        if ($status->occupiesNights() && ! self::availability()->isUnitFree($unit, $nights)) {
-            $conflict = self::availability()->findConflictingReservation($unit, $nights);
+        if ($status->occupiesNights() && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure)) !== null) {
             self::failUnavailableUnit($conflict, $nights);
         }
 

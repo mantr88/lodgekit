@@ -4,8 +4,7 @@ use Lodgekit\Exceptions\PropertyNotConfigured;
 use Lodgekit\Lodgekit;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\RoomType;
-use Lodgekit\Models\Unit;
-use Lodgekit\Services\QuoteService;
+use Lodgekit\QuoteService;
 use Lodgekit\Support\Money;
 use Lodgekit\Tests\Support\CustomRoomType;
 
@@ -90,20 +89,34 @@ it('rejects departure date not after arrival date', function (string $arrival, s
     'departure before arrival' => ['2026-06-05', '2026-06-02'],
 ]);
 
-it('accepts unit, room type id, or nights directly', function () {
+it('accepts room type model or integer id', function () {
     $roomType = RoomType::factory()->create(['base_price' => 100000]);
-    $unit = Unit::factory()->create(['room_type_id' => $roomType->id]);
-
     $service = new QuoteService;
 
-    // By Unit
-    expect($service->quote($unit, '2026-06-01', '2026-06-03')->minorUnits)->toBe(200000);
+    // By RoomType model
+    expect($service->quote($roomType, '2026-06-01', '2026-06-03')->minorUnits)->toBe(200000);
 
     // By RoomType ID
     expect($service->quote($roomType->id, '2026-06-01', '2026-06-03')->minorUnits)->toBe(200000);
+});
 
-    // By direct nights count
-    expect($service->quote($roomType, 4)->minorUnits)->toBe(400000);
+it('works with native DateTime and DateTimeImmutable instances', function () {
+    $roomType = RoomType::factory()->create(['base_price' => 100000]);
+    $service = new QuoteService;
+
+    $arrival = new DateTimeImmutable('2026-06-01');
+    $departure = new DateTimeImmutable('2026-06-04');
+
+    $quote = $service->quote($roomType, $arrival, $departure);
+
+    expect($quote->minorUnits)->toBe(300000);
+
+    $arrivalDt = new DateTime('2026-06-01');
+    $departureDt = new DateTime('2026-06-03');
+
+    $quoteDt = $service->quote($roomType, $arrivalDt, $departureDt);
+
+    expect($quoteDt->minorUnits)->toBe(200000);
 });
 
 it('throws PropertyNotConfigured when property is not set up', function () {

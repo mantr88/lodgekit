@@ -7,7 +7,6 @@ namespace Lodgekit\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\Rule;
 use Lodgekit\Database\Factories\UnitFactory;
 use Lodgekit\ModelMap;
@@ -74,28 +73,6 @@ class Unit extends Model
         $model = ModelMap::resolve('room_type');
 
         return $this->belongsTo($model, 'room_type_id');
-    }
-
-    /**
-     * @return HasMany<Reservation, $this>
-     */
-    public function reservations(): HasMany
-    {
-        /** @var class-string<Reservation> $model */
-        $model = ModelMap::resolve('reservation');
-
-        return $this->hasMany($model, 'unit_id');
-    }
-
-    /**
-     * @return HasMany<ReservationNight, $this>
-     */
-    public function reservationNights(): HasMany
-    {
-        /** @var class-string<ReservationNight> $model */
-        $model = ModelMap::resolve('reservation_night');
-
-        return $this->hasMany($model, 'unit_id');
     }
 
     /**
