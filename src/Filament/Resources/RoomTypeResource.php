@@ -122,6 +122,10 @@ class RoomTypeResource extends Resource
     public static function deleteAction(): DeleteAction
     {
         return DeleteAction::make()
+            ->disabled(fn (RoomType $record): bool => $record->reservations()->exists())
+            ->tooltip(fn (RoomType $record): ?string => $record->reservations()->exists()
+                ? __('lodgekit::room_type.notifications.cannot_delete_with_reservations')
+                : null)
             ->before(function (DeleteAction $action, RoomType $record): void {
                 if ($record->units()->exists()) {
                     Notification::make()
@@ -138,15 +142,22 @@ class RoomTypeResource extends Resource
     {
         return DeleteBulkAction::make()
             ->before(function (DeleteBulkAction $action, EloquentCollection $records): void {
-                foreach ($records as $record) {
-                    if ($record instanceof RoomType && $record->units()->exists()) {
-                        Notification::make()
-                            ->danger()
-                            ->title(__('lodgekit::room_type.notifications.cannot_delete_with_units'))
-                            ->send();
+                if ($records->contains(fn ($record): bool => $record instanceof RoomType && $record->reservations()->exists())) {
+                    Notification::make()
+                        ->danger()
+                        ->title(__('lodgekit::room_type.notifications.cannot_delete_with_reservations'))
+                        ->send();
 
-                        $action->cancel();
-                    }
+                    $action->cancel();
+                }
+
+                if ($records->contains(fn ($record): bool => $record instanceof RoomType && $record->units()->exists())) {
+                    Notification::make()
+                        ->danger()
+                        ->title(__('lodgekit::room_type.notifications.cannot_delete_with_units'))
+                        ->send();
+
+                    $action->cancel();
                 }
             });
     }

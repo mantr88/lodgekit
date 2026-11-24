@@ -10,4 +10,7 @@ return [
         'phone' => 'Phone',
         'notes' => 'Notes',
     ],
+    'notifications' => [
+        'cannot_delete_with_reservations' => 'Cannot delete a guest who has reservations.',
+    ],
 ];

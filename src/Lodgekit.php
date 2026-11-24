@@ -21,6 +21,7 @@ use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationNight;
+use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 use Lodgekit\Support\Reference;
 
@@ -148,70 +149,21 @@ final class Lodgekit
      */
     public static function createReservation(array $attributes, ?Model $createdBy = null): Reservation
     {
-        $property = self::property();
-
         /** @var class-string<Reservation> $reservationModel */
         $reservationModel = ModelMap::resolve('reservation');
-        /** @var class-string<Unit> $unitModel */
-        $unitModel = ModelMap::resolve('unit');
-        /** @var class-string<Guest> $guestModel */
-        $guestModel = ModelMap::resolve('guest');
         /** @var class-string<ReservationNight> $nightModel */
         $nightModel = ModelMap::resolve('reservation_night');
 
-        // 1. Resolve unit
-        $unitId = $attributes['unit_id'] ?? (($attributes['unit'] ?? null) instanceof Model ? $attributes['unit']->getKey() : null);
-        /** @var Unit|null $unit */
-        $unit = $unitId ? $unitModel::query()->with('roomType')->find($unitId) : null;
-        if ($unit === null) {
-            throw ValidationException::withMessages(['unit_id' => (string) __('lodgekit::reservation.unit_required')]);
-        }
-
-        // 2. Resolve guest
-        $guestId = $attributes['guest_id'] ?? (($attributes['guest'] ?? null) instanceof Model ? $attributes['guest']->getKey() : null);
-        /** @var Guest|null $guest */
-        $guest = $guestId ? $guestModel::query()->find($guestId) : null;
-        if ($guest === null) {
-            throw ValidationException::withMessages(['guest_id' => (string) __('lodgekit::reservation.guest_required')]);
-        }
-
-        // 3. Unit withdrawn check
-        if ($unit->isWithdrawn()) {
-            throw ValidationException::withMessages(['unit_id' => (string) __('lodgekit::reservation.unit_withdrawn')]);
-        }
-
-        // 4. Dates validation
-        if (empty($attributes['arrival_date'])) {
-            throw ValidationException::withMessages(['arrival_date' => (string) __('lodgekit::reservation.arrival_date_required')]);
-        }
-        if (empty($attributes['departure_date'])) {
-            throw ValidationException::withMessages(['departure_date' => (string) __('lodgekit::reservation.departure_date_required')]);
-        }
-
-        $arrival = CarbonImmutable::parse((string) $attributes['arrival_date'], $property->timezone)->startOfDay();
-        $departure = CarbonImmutable::parse((string) $attributes['departure_date'], $property->timezone)->startOfDay();
-
-        if ($departure->lte($arrival)) {
-            throw ValidationException::withMessages(['departure_date' => (string) __('lodgekit::reservation.departure_must_be_after_arrival')]);
-        }
-
-        // 5. Capacity validation
-        $adults = isset($attributes['adults']) ? (int) $attributes['adults'] : 1;
-        $children = isset($attributes['children']) ? (int) $attributes['children'] : 0;
-        $roomType = $unit->roomType;
-
-        if ($adults < 1) {
-            throw ValidationException::withMessages(['adults' => (string) __('lodgekit::reservation.adults_min')]);
-        }
-        if ($adults > $roomType->max_adults) {
-            throw ValidationException::withMessages(['adults' => (string) __('lodgekit::reservation.max_adults_exceeded', ['max' => $roomType->max_adults])]);
-        }
-        if ($children < 0) {
-            throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.children_min')]);
-        }
-        if (($adults + $children) > $roomType->max_occupancy) {
-            throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.max_occupancy_exceeded', ['max' => $roomType->max_occupancy])]);
-        }
+        // 1-5. Unit, guest, dates and capacity
+        [
+            'unit' => $unit,
+            'guest' => $guest,
+            'arrival' => $arrival,
+            'departure' => $departure,
+            'adults' => $adults,
+            'children' => $children,
+            'roomType' => $roomType,
+        ] = self::resolveReservationDetails($attributes, refuseWithdrawnUnit: true);
 
         // 6. Status
         $statusInput = $attributes['status'] ?? ReservationStatus::Confirmed;
@@ -228,24 +180,13 @@ final class Lodgekit
         }
 
         // 7. Nightly rate
-        $nightlyRate = array_key_exists('nightly_rate', $attributes) && $attributes['nightly_rate'] !== null
-            ? (int) $attributes['nightly_rate']
-            : $roomType->base_price;
-
-        if ($nightlyRate < 0) {
-            throw ValidationException::withMessages(['nightly_rate' => (string) __('lodgekit::reservation.nightly_rate_min')]);
-        }
+        $nightlyRate = self::resolveNightlyRate($attributes, $roomType);
 
         // 8. Created by
         $creator = $createdBy;
 
         // 9. Generate calendar dates for nights (in ascending order)
-        $nights = [];
-        $cursor = $arrival;
-        while ($cursor->lt($departure)) {
-            $nights[] = $cursor->toDateString();
-            $cursor = $cursor->addDay();
-        }
+        $nights = self::nightsBetween($arrival, $departure);
 
         // 10. Friendly pre-check for availability
         if ($status->occupiesNights() && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure)) instanceof Reservation) {
@@ -334,6 +275,236 @@ final class Lodgekit
                 self::failUnavailableUnit($conflictingNight?->reservation, $nights);
             }
         }
+    }
+
+    /**
+     * Edits a reservation's guest, unit, dates, party size or nightly rate through the same overbooking guard
+     * as creation (GLOSSARY.md, ADR-0003). Attributes that are left out keep their current value. The Reference
+     * and the status never change here: statuses move only through reservation actions.
+     *
+     * @param  array<string, mixed>  $attributes
+     *
+     * @throws ValidationException
+     * @throws PropertyNotConfigured
+     * @throws UnitNotAvailable
+     */
+    public static function updateReservation(Reservation $reservation, array $attributes): Reservation
+    {
+        /** @var class-string<ReservationNight> $nightModel */
+        $nightModel = ModelMap::resolve('reservation_night');
+
+        $editable = array_intersect_key($attributes, array_flip([
+            'unit_id', 'unit', 'guest_id', 'guest', 'arrival_date', 'departure_date', 'adults', 'children', 'nightly_rate',
+        ]));
+
+        // An explicit unit_id or guest_id wins over a model, as in createReservation().
+        if (array_key_exists('unit', $editable) && ! array_key_exists('unit_id', $editable)) {
+            $editable['unit_id'] = $editable['unit'] instanceof Model ? $editable['unit']->getKey() : null;
+        }
+        if (array_key_exists('guest', $editable) && ! array_key_exists('guest_id', $editable)) {
+            $editable['guest_id'] = $editable['guest'] instanceof Model ? $editable['guest']->getKey() : null;
+        }
+        unset($editable['unit'], $editable['guest']);
+
+        $merged = [
+            'unit_id' => $reservation->unit_id,
+            'guest_id' => $reservation->guest_id,
+            'arrival_date' => $reservation->arrival_date->toDateString(),
+            'departure_date' => $reservation->departure_date->toDateString(),
+            'adults' => $reservation->adults,
+            'children' => $reservation->children,
+            'nightly_rate' => $reservation->nightly_rate,
+            ...$editable,
+        ];
+
+        // A reservation that stays on its withdrawn unit remains editable; moving onto one is refused.
+        $unitChanged = (int) $merged['unit_id'] !== $reservation->unit_id;
+
+        [
+            'unit' => $unit,
+            'guest' => $guest,
+            'arrival' => $arrival,
+            'departure' => $departure,
+            'adults' => $adults,
+            'children' => $children,
+            'roomType' => $roomType,
+        ] = self::resolveReservationDetails($merged, refuseWithdrawnUnit: $unitChanged);
+
+        $nightlyRate = self::resolveNightlyRate($merged, $roomType);
+
+        $nights = self::nightsBetween($arrival, $departure);
+
+        $occupies = $reservation->status->occupiesNights();
+        $nightsChanged = $unitChanged
+            || $arrival->toDateString() !== $reservation->arrival_date->toDateString()
+            || $departure->toDateString() !== $reservation->departure_date->toDateString();
+
+        if ($occupies && $nightsChanged && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure, $reservation)) instanceof Reservation) {
+            self::failUnavailableUnit($conflict, $nights);
+        }
+
+        try {
+            DB::transaction(function () use ($reservation, $nightModel, $unit, $guest, $arrival, $departure, $adults, $children, $nightlyRate, $nights, $occupies, $nightsChanged): void {
+                $reservation->unit_id = $unit->id;
+                $reservation->guest_id = $guest->id;
+                $reservation->arrival_date = $arrival;
+                $reservation->departure_date = $departure;
+                $reservation->adults = $adults;
+                $reservation->children = $children;
+                $reservation->nightly_rate = $nightlyRate;
+                $reservation->save();
+
+                if (! $occupies || ! $nightsChanged) {
+                    return;
+                }
+
+                $nightModel::query()->where('reservation_id', $reservation->id)->delete();
+
+                $nightModel::query()->insert(array_map(
+                    fn (string $night): array => [
+                        'reservation_id' => $reservation->id,
+                        'unit_id' => $unit->id,
+                        'night' => $night,
+                    ],
+                    $nights,
+                ));
+            }, attempts: 5);
+        } catch (UniqueConstraintViolationException) {
+            // Losing race caught outside transaction (ADR-0003)
+            $reservation->refresh();
+
+            /** @var ReservationNight|null $conflictingNight */
+            $conflictingNight = $nightModel::query()
+                ->where('unit_id', $unit->id)
+                ->whereIn('night', $nights)
+                ->where('reservation_id', '!=', $reservation->id)
+                ->with('reservation')
+                ->first();
+
+            self::failUnavailableUnit($conflictingNight?->reservation, $nights);
+        }
+
+        return $reservation;
+    }
+
+    /**
+     * Resolves and validates unit, guest, dates and party size of a reservation (GLOSSARY.md).
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array{unit: Unit, guest: Guest, arrival: CarbonImmutable, departure: CarbonImmutable, adults: int, children: int, roomType: RoomType}
+     *
+     * @throws ValidationException
+     * @throws PropertyNotConfigured
+     */
+    private static function resolveReservationDetails(array $attributes, bool $refuseWithdrawnUnit): array
+    {
+        $property = self::property();
+
+        /** @var class-string<Unit> $unitModel */
+        $unitModel = ModelMap::resolve('unit');
+        /** @var class-string<Guest> $guestModel */
+        $guestModel = ModelMap::resolve('guest');
+
+        // 1. Resolve unit
+        $unitId = $attributes['unit_id'] ?? (($attributes['unit'] ?? null) instanceof Model ? $attributes['unit']->getKey() : null);
+        /** @var Unit|null $unit */
+        $unit = $unitId ? $unitModel::query()->with('roomType')->find($unitId) : null;
+        if ($unit === null) {
+            throw ValidationException::withMessages(['unit_id' => (string) __('lodgekit::reservation.unit_required')]);
+        }
+
+        // 2. Resolve guest
+        $guestId = $attributes['guest_id'] ?? (($attributes['guest'] ?? null) instanceof Model ? $attributes['guest']->getKey() : null);
+        /** @var Guest|null $guest */
+        $guest = $guestId ? $guestModel::query()->find($guestId) : null;
+        if ($guest === null) {
+            throw ValidationException::withMessages(['guest_id' => (string) __('lodgekit::reservation.guest_required')]);
+        }
+
+        // 3. Unit withdrawn check
+        if ($refuseWithdrawnUnit && $unit->isWithdrawn()) {
+            throw ValidationException::withMessages(['unit_id' => (string) __('lodgekit::reservation.unit_withdrawn')]);
+        }
+
+        // 4. Dates validation
+        if (empty($attributes['arrival_date'])) {
+            throw ValidationException::withMessages(['arrival_date' => (string) __('lodgekit::reservation.arrival_date_required')]);
+        }
+        if (empty($attributes['departure_date'])) {
+            throw ValidationException::withMessages(['departure_date' => (string) __('lodgekit::reservation.departure_date_required')]);
+        }
+
+        $arrival = CarbonImmutable::parse((string) $attributes['arrival_date'], $property->timezone)->startOfDay();
+        $departure = CarbonImmutable::parse((string) $attributes['departure_date'], $property->timezone)->startOfDay();
+
+        if ($departure->lte($arrival)) {
+            throw ValidationException::withMessages(['departure_date' => (string) __('lodgekit::reservation.departure_must_be_after_arrival')]);
+        }
+
+        // 5. Capacity validation
+        $adults = isset($attributes['adults']) ? (int) $attributes['adults'] : 1;
+        $children = isset($attributes['children']) ? (int) $attributes['children'] : 0;
+        $roomType = $unit->roomType;
+
+        if ($adults < 1) {
+            throw ValidationException::withMessages(['adults' => (string) __('lodgekit::reservation.adults_min')]);
+        }
+        if ($adults > $roomType->max_adults) {
+            throw ValidationException::withMessages(['adults' => (string) __('lodgekit::reservation.max_adults_exceeded', ['max' => $roomType->max_adults])]);
+        }
+        if ($children < 0) {
+            throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.children_min')]);
+        }
+        if (($adults + $children) > $roomType->max_occupancy) {
+            throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.max_occupancy_exceeded', ['max' => $roomType->max_occupancy])]);
+        }
+
+        return [
+            'unit' => $unit,
+            'guest' => $guest,
+            'arrival' => $arrival,
+            'departure' => $departure,
+            'adults' => $adults,
+            'children' => $children,
+            'roomType' => $roomType,
+        ];
+    }
+
+    /**
+     * The nightly rate in minor units: the given one, or the room type's base price (GLOSSARY.md, ADR-0004).
+     *
+     * @param  array<string, mixed>  $attributes
+     *
+     * @throws ValidationException
+     */
+    private static function resolveNightlyRate(array $attributes, RoomType $roomType): int
+    {
+        $nightlyRate = array_key_exists('nightly_rate', $attributes) && $attributes['nightly_rate'] !== null
+            ? (int) $attributes['nightly_rate']
+            : $roomType->base_price;
+
+        if ($nightlyRate < 0) {
+            throw ValidationException::withMessages(['nightly_rate' => (string) __('lodgekit::reservation.nightly_rate_min')]);
+        }
+
+        return $nightlyRate;
+    }
+
+    /**
+     * The calendar dates of the nights from arrival up to, not including, departure, in ascending order.
+     *
+     * @return list<string>
+     */
+    private static function nightsBetween(CarbonImmutable $arrival, CarbonImmutable $departure): array
+    {
+        $nights = [];
+        $cursor = $arrival;
+        while ($cursor->lt($departure)) {
+            $nights[] = $cursor->toDateString();
+            $cursor = $cursor->addDay();
+        }
+
+        return $nights;
     }
 
     /**
