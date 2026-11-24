@@ -248,7 +248,7 @@ final class Lodgekit
         }
 
         // 10. Friendly pre-check for availability
-        if ($status->occupiesNights() && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure)) !== null) {
+        if ($status->occupiesNights() && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure)) instanceof Reservation) {
             self::failUnavailableUnit($conflict, $nights);
         }
 

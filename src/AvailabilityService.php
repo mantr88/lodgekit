@@ -43,7 +43,7 @@ class AvailabilityService
             return false;
         }
 
-        return $this->findConflictingReservation($unitModel, $arrival, $departure, $ignore) === null;
+        return ! $this->findConflictingReservation($unitModel, $arrival, $departure, $ignore) instanceof Reservation;
     }
 
     /**
