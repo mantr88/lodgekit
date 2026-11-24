@@ -35,7 +35,7 @@ return [
     'sections' => [
         'guest' => 'Guest',
         'stay' => 'Stay',
-        'pricing' => 'Price',
+        'pricing' => 'Nightly rate',
     ],
     'filters' => [
         'status' => 'Status',

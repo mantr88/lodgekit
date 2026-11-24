@@ -35,7 +35,7 @@ return [
     'sections' => [
         'guest' => 'Гість',
         'stay' => 'Проживання',
-        'pricing' => 'Ціна',
+        'pricing' => 'Ціна за ніч',
     ],
     'filters' => [
         'status' => 'Статус',

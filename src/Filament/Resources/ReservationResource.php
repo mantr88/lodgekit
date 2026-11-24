@@ -196,7 +196,7 @@ class ReservationResource extends Resource
                             ->numeric()
                             ->minValue(0)
                             ->prefix(fn (): ?string => Lodgekit::findProperty()?->currency)
-                            ->formatStateUsing(fn ($state): mixed => is_int($state) ? Money::toDisplay($state) : $state)
+                            ->formatStateUsing(fn (int | float | string | null $state): ?string => is_numeric($state) ? Money::toDisplay((int) $state) : $state)
                             ->dehydrateStateUsing(fn ($state): ?int => filled($state) ? Money::toMinor($state) : null),
                     ]),
             ]);

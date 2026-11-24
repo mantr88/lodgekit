@@ -144,15 +144,13 @@ class GuestResource extends Resource
     {
         return DeleteBulkAction::make()
             ->before(function (DeleteBulkAction $action, EloquentCollection $records): void {
-                foreach ($records as $record) {
-                    if ($record instanceof Guest && $record->reservations()->exists()) {
-                        Notification::make()
-                            ->danger()
-                            ->title(__('lodgekit::guest.notifications.cannot_delete_with_reservations'))
-                            ->send();
+                if ($records->contains(fn ($record): bool => $record instanceof Guest && $record->reservations()->exists())) {
+                    Notification::make()
+                        ->danger()
+                        ->title(__('lodgekit::guest.notifications.cannot_delete_with_reservations'))
+                        ->send();
 
-                        $action->cancel();
-                    }
+                    $action->cancel();
                 }
             });
     }

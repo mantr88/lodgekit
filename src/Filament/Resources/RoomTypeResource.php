@@ -142,24 +142,22 @@ class RoomTypeResource extends Resource
     {
         return DeleteBulkAction::make()
             ->before(function (DeleteBulkAction $action, EloquentCollection $records): void {
-                foreach ($records as $record) {
-                    if ($record instanceof RoomType && $record->reservations()->exists()) {
-                        Notification::make()
-                            ->danger()
-                            ->title(__('lodgekit::room_type.notifications.cannot_delete_with_reservations'))
-                            ->send();
+                if ($records->contains(fn ($record): bool => $record instanceof RoomType && $record->reservations()->exists())) {
+                    Notification::make()
+                        ->danger()
+                        ->title(__('lodgekit::room_type.notifications.cannot_delete_with_reservations'))
+                        ->send();
 
-                        $action->cancel();
-                    }
+                    $action->cancel();
+                }
 
-                    if ($record instanceof RoomType && $record->units()->exists()) {
-                        Notification::make()
-                            ->danger()
-                            ->title(__('lodgekit::room_type.notifications.cannot_delete_with_units'))
-                            ->send();
+                if ($records->contains(fn ($record): bool => $record instanceof RoomType && $record->units()->exists())) {
+                    Notification::make()
+                        ->danger()
+                        ->title(__('lodgekit::room_type.notifications.cannot_delete_with_units'))
+                        ->send();
 
-                        $action->cancel();
-                    }
+                    $action->cancel();
                 }
             });
     }

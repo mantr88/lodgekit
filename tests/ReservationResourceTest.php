@@ -290,7 +290,7 @@ it('edits the dates, party size and nightly rate of a reservation', function () 
             'reference' => $reservation->reference,
             'room_type_id' => $roomType->id,
             'unit_id' => $unit->id,
-            'nightly_rate' => 100000,
+            'nightly_rate' => '1000.00',
             'status' => 'confirmed',
         ])
         ->fillForm([
@@ -312,6 +312,28 @@ it('edits the dates, party size and nightly rate of a reservation', function () 
         ->and($fresh->nightly_rate)->toBe(125050)
         ->and($fresh->reference)->toBe($reservation->reference)
         ->and(ReservationNight::query()->where('reservation_id', $reservation->id)->count())->toBe(4);
+});
+
+it('keeps the nightly rate unchanged when only the dates are edited', function () {
+    createTestProperty();
+
+    $unit = Unit::factory()->create();
+    $reservation = Reservation::factory()->create([
+        'unit_id' => $unit->id,
+        'arrival_date' => '2026-06-01',
+        'departure_date' => '2026-06-03',
+        'nightly_rate' => 100000,
+    ]);
+
+    livewire(EditReservation::class, ['record' => $reservation->getKey()])
+        ->fillForm(['departure_date' => '2026-06-04'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $fresh = $reservation->fresh();
+
+    expect($fresh->nightly_rate)->toBe(100000)
+        ->and($fresh->departure_date->toDateString())->toBe('2026-06-04');
 });
 
 it('moves a reservation to another free unit of the room type', function () {
