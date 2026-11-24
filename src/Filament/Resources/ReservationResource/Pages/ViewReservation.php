@@ -15,6 +15,7 @@ class ViewReservation extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            ...ReservationResource::reservationActions(),
             EditAction::make(),
         ];
     }

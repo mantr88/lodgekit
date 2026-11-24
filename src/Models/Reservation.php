@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Lodgekit\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Lodgekit\Database\Factories\ReservationFactory;
+use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\ModelMap;
 use Lodgekit\Support\Reference;
@@ -38,6 +40,7 @@ use LogicException;
  * @property-read Guest $guest
  * @property-read RoomType|null $roomType
  * @property-read Model|null $createdBy
+ * @property-read Collection<int, ReservationAction> $actions
  * @property-read int $nights
  * @property-read int $total
  */
@@ -108,11 +111,62 @@ class Reservation extends Model
     }
 
     /**
+     * The Action history, oldest first (GLOSSARY.md).
+     *
+     * @return HasMany<ReservationAction, $this>
+     */
+    public function actions(): HasMany
+    {
+        /** @var class-string<ReservationAction> $model */
+        $model = ModelMap::resolve('reservation_action');
+
+        return $this->hasMany($model, 'reservation_id')->orderBy('performed_at')->orderBy('id');
+    }
+
+    /**
      * @return MorphTo<Model, $this>
      */
     public function createdBy(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * The latest recorded action of a kind, if any.
+     */
+    public function latestAction(ReservationActionType $type): ?ReservationAction
+    {
+        /** @var ReservationAction|null */
+        return $this->actions()
+            ->reorder()
+            ->where('action', $type->value)
+            ->orderByDesc('performed_at')
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
+     * The actual check-in time, in the property's time zone: read from the latest Check-in action.
+     */
+    public function checkedInAt(): ?CarbonImmutable
+    {
+        if (! in_array($this->status, [ReservationStatus::CheckedIn, ReservationStatus::CheckedOut], true)) {
+            return null;
+        }
+
+        return $this->latestAction(ReservationActionType::CheckIn)?->performedAtInPropertyTimezone();
+    }
+
+    /**
+     * The actual check-out time, in the property's time zone: read from the latest Check-out action.
+     */
+    public function checkedOutAt(): ?CarbonImmutable
+    {
+        if ($this->status !== ReservationStatus::CheckedOut) {
+            return null;
+        }
+
+        return $this->latestAction(ReservationActionType::CheckOut)?->performedAtInPropertyTimezone();
     }
 
     /**

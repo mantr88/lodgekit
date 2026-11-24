@@ -8,12 +8,16 @@ use BackedEnum;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -29,7 +33,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
+use Lodgekit\Exceptions\ReservationActionNotAllowed;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\CreateReservation;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\EditReservation;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\ListReservations;
@@ -39,6 +45,7 @@ use Lodgekit\Lodgekit;
 use Lodgekit\LodgekitPlugin;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\Reservation;
+use Lodgekit\Models\ReservationAction;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Support\Money;
 use Lodgekit\Support\Reference;
@@ -238,6 +245,14 @@ class ReservationResource extends Resource
                             ->label(__('lodgekit::reservation.fields.adults')),
                         TextEntry::make('children')
                             ->label(__('lodgekit::reservation.fields.children')),
+                        TextEntry::make('checked_in_at')
+                            ->label(__('lodgekit::reservation.fields.checked_in_at'))
+                            ->state(fn (Reservation $record): ?string => $record->checkedInAt()?->isoFormat('L LT'))
+                            ->visible(fn (Reservation $record): bool => $record->checkedInAt() instanceof CarbonImmutable),
+                        TextEntry::make('checked_out_at')
+                            ->label(__('lodgekit::reservation.fields.checked_out_at'))
+                            ->state(fn (Reservation $record): ?string => $record->checkedOutAt()?->isoFormat('L LT'))
+                            ->visible(fn (Reservation $record): bool => $record->checkedOutAt() instanceof CarbonImmutable),
                     ])
                     ->columns(3),
                 Section::make(__('lodgekit::reservation.sections.pricing'))
@@ -250,6 +265,25 @@ class ReservationResource extends Resource
                             ->formatStateUsing(fn (int $state): string => Money::format($state)),
                     ])
                     ->columns(2),
+                Section::make(__('lodgekit::reservation.sections.history'))
+                    ->schema([
+                        RepeatableEntry::make('actions')
+                            ->hiddenLabel()
+                            ->placeholder(__('lodgekit::reservation.history.empty'))
+                            ->schema([
+                                TextEntry::make('action')
+                                    ->label(__('lodgekit::reservation.history.action'))
+                                    ->formatStateUsing(fn (ReservationActionType $state): string => (string) __('lodgekit::reservation.actions.' . $state->value)),
+                                TextEntry::make('staff')
+                                    ->label(__('lodgekit::reservation.history.staff'))
+                                    ->state(fn (ReservationAction $record): ?string => $record->staffName())
+                                    ->placeholder(__('lodgekit::reservation.history.outside_panel')),
+                                TextEntry::make('performed_at')
+                                    ->label(__('lodgekit::reservation.history.performed_at'))
+                                    ->state(fn (ReservationAction $record): string => $record->performedAtInPropertyTimezone()->isoFormat('L LT')),
+                            ])
+                            ->columns(3),
+                    ]),
             ]);
     }
 
@@ -314,7 +348,71 @@ class ReservationResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
+                ActionGroup::make(static::reservationActions())
+                    ->label(__('lodgekit::reservation.actions.group')),
             ]);
+    }
+
+    /**
+     * One Filament action per reservation action, each shown only while the domain allows it.
+     *
+     * @return list<Action>
+     */
+    public static function reservationActions(): array
+    {
+        return array_map(
+            static::reservationAction(...),
+            ReservationActionType::cases(),
+        );
+    }
+
+    protected static function reservationAction(ReservationActionType $type): Action
+    {
+        // Prefixed so that no name clashes with Filament's own (such as the modal's cancel)
+        return Action::make('reservation_' . $type->value)
+            ->label(__('lodgekit::reservation.actions.' . $type->value))
+            ->icon(match ($type) {
+                ReservationActionType::Confirm => Heroicon::OutlinedCheckCircle,
+                ReservationActionType::CheckIn => Heroicon::OutlinedArrowRightEndOnRectangle,
+                ReservationActionType::CheckOut => Heroicon::OutlinedArrowLeftStartOnRectangle,
+                ReservationActionType::Cancel => Heroicon::OutlinedXCircle,
+                ReservationActionType::MarkNoShow => Heroicon::OutlinedUserMinus,
+                ReservationActionType::Reopen => Heroicon::OutlinedArrowPath,
+                ReservationActionType::UndoCheckOut => Heroicon::OutlinedArrowUturnLeft,
+            })
+            ->color(match ($type) {
+                ReservationActionType::Cancel, ReservationActionType::MarkNoShow => 'danger',
+                ReservationActionType::Reopen, ReservationActionType::UndoCheckOut => 'gray',
+                default => 'primary',
+            })
+            ->requiresConfirmation()
+            // Actions are not authorized automatically: they change the reservation, like Edit does
+            ->authorize(fn (Model $record): bool => static::canEdit($record))
+            ->visible(fn (Model $record): bool => $record instanceof Reservation && Lodgekit::reservationActions()->can($record, $type))
+            ->action(function (Model $record) use ($type): void {
+                if (! $record instanceof Reservation) {
+                    return;
+                }
+
+                $staff = auth()->user();
+
+                try {
+                    Lodgekit::performReservationAction($record, $type, $staff instanceof Model ? $staff : null);
+                } catch (ReservationActionNotAllowed $exception) {
+                    Notification::make()->danger()->title($exception->getMessage())->send();
+
+                    return;
+                } catch (ValidationException $exception) {
+                    Notification::make()->danger()->title((string) collect($exception->errors())->flatten()->first())->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->success()
+                    ->title(__('lodgekit::reservation.action_done', ['action' => __('lodgekit::reservation.actions.' . $type->value)]))
+                    ->send();
+            });
     }
 
     /**

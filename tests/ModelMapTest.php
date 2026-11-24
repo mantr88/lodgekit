@@ -8,6 +8,7 @@ use Lodgekit\ModelMap;
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\Reservation;
+use Lodgekit\Models\ReservationAction;
 use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
@@ -22,6 +23,7 @@ it('resolves every Lodgekit model to a default class', function () {
         ->and(ModelMap::resolve('guest'))->toBe(Guest::class)
         ->and(ModelMap::resolve('reservation'))->toBe(Reservation::class)
         ->and(ModelMap::resolve('reservation_night'))->toBe(ReservationNight::class)
+        ->and(ModelMap::resolve('reservation_action'))->toBe(ReservationAction::class)
         ->and(array_keys(config('lodgekit.models')))->toEqualCanonicalizing(ModelMap::keys());
 });
 

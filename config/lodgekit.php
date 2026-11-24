@@ -3,6 +3,7 @@
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\Reservation;
+use Lodgekit\Models\ReservationAction;
 use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
@@ -19,9 +20,6 @@ return [
     | Filament panels (services, queued jobs, console commands). A replacement
     | must extend the model it replaces.
     |
-    | Models that arrive with later releases are listed by name until their
-    | classes exist.
-    |
     */
 
     'models' => [
@@ -31,7 +29,7 @@ return [
         'guest' => Guest::class,
         'reservation' => Reservation::class,
         'reservation_night' => ReservationNight::class,
-        'reservation_action' => 'Lodgekit\Models\ReservationAction',
+        'reservation_action' => ReservationAction::class,
     ],
 
 ];

@@ -1,0 +1,152 @@
+<?php
+
+use Carbon\CarbonImmutable;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Gate;
+use Lodgekit\Enums\ReservationActionType;
+use Lodgekit\Enums\ReservationStatus;
+use Lodgekit\Filament\Resources\ReservationResource;
+use Lodgekit\Filament\Resources\ReservationResource\Pages\ListReservations;
+use Lodgekit\Filament\Resources\ReservationResource\Pages\ViewReservation;
+use Lodgekit\Lodgekit;
+use Lodgekit\Models\Reservation;
+use Lodgekit\Models\ReservationAction;
+use Lodgekit\Tests\Support\ReadOnlyReservationPolicy;
+use Lodgekit\Tests\Support\TestUser;
+
+use function Pest\Livewire\livewire;
+
+beforeEach(function () {
+    Filament::setCurrentPanel('admin');
+
+    $this->staff = TestUser::create(['name' => 'John Staff', 'email' => 'john@example.test', 'password' => 'secret']);
+    $this->actingAs($this->staff);
+
+    createTestProperty();
+    $this->travelTo(CarbonImmutable::parse('2026-06-10 09:00:00', 'Europe/Kyiv'));
+});
+
+function reservationIn(ReservationStatus $status, string $arrival = '2026-06-10', string $departure = '2026-06-13'): Reservation
+{
+    return Reservation::factory()->status($status)->create([
+        'arrival_date' => $arrival,
+        'departure_date' => $departure,
+    ]);
+}
+
+it('shows on the reservation page only the actions the domain allows', function () {
+    $reservation = reservationIn(ReservationStatus::Pending);
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->assertActionVisible('reservation_confirm')
+        ->assertActionVisible('reservation_check_in')
+        ->assertActionVisible('reservation_cancel')
+        ->assertActionVisible('reservation_mark_no_show')
+        ->assertActionHidden('reservation_check_out')
+        ->assertActionHidden('reservation_reopen')
+        ->assertActionHidden('reservation_undo_check_out');
+});
+
+it('hides the no-show action before the arrival date', function () {
+    $reservation = reservationIn(ReservationStatus::Confirmed, '2026-06-11', '2026-06-13');
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->assertActionVisible('reservation_check_in')
+        ->assertActionHidden('reservation_mark_no_show');
+});
+
+it('performs an action from the reservation page and records it with the staff member', function () {
+    $reservation = reservationIn(ReservationStatus::Confirmed);
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->callAction('reservation_check_in')
+        ->assertNotified();
+
+    $entry = ReservationAction::query()->sole();
+
+    expect($reservation->fresh()->status)->toBe(ReservationStatus::CheckedIn)
+        ->and($entry->action)->toBe(ReservationActionType::CheckIn)
+        ->and($entry->staff->is($this->staff))->toBeTrue();
+});
+
+it('shows the action history on the reservation page, in the property time zone', function () {
+    $reservation = reservationIn(ReservationStatus::Confirmed);
+    Lodgekit::performReservationAction($reservation, ReservationActionType::Cancel, $this->staff);
+    Lodgekit::performReservationAction($reservation, ReservationActionType::Reopen);
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->assertSee(__('lodgekit::reservation.actions.cancel'))
+        ->assertSee(__('lodgekit::reservation.actions.reopen'))
+        ->assertSee('John Staff')
+        ->assertSee(__('lodgekit::reservation.history.outside_panel'))
+        ->assertSee(CarbonImmutable::parse('2026-06-10 09:00:00', 'Europe/Kyiv')->isoFormat('L LT'));
+});
+
+it('shows a deleted staff user as such in the action history', function () {
+    $reservation = reservationIn(ReservationStatus::Confirmed);
+    Lodgekit::performReservationAction($reservation, ReservationActionType::Cancel, $this->staff);
+    $this->staff->delete();
+    $this->actingAs(TestUser::make());
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->assertSee(__('lodgekit::reservation.history.deleted_user'));
+});
+
+it('tells staff when a reopen finds its nights taken', function () {
+    $reservation = reservationIn(ReservationStatus::Cancelled);
+    Reservation::factory()->create([
+        'unit_id' => $reservation->unit_id,
+        'arrival_date' => '2026-06-11',
+        'departure_date' => '2026-06-12',
+    ]);
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->callAction('reservation_reopen')
+        ->assertNotified();
+
+    expect($reservation->fresh()->status)->toBe(ReservationStatus::Cancelled);
+});
+
+it('shows the allowed actions on table rows only', function () {
+    $pending = reservationIn(ReservationStatus::Pending);
+    $checkedIn = reservationIn(ReservationStatus::CheckedIn);
+
+    livewire(ListReservations::class)
+        ->assertTableActionVisible('reservation_confirm', $pending)
+        ->assertTableActionHidden('reservation_confirm', $checkedIn)
+        ->assertTableActionVisible('reservation_check_out', $checkedIn)
+        ->assertTableActionHidden('reservation_check_out', $pending);
+});
+
+it('performs an action from a table row', function () {
+    $reservation = reservationIn(ReservationStatus::Pending);
+
+    livewire(ListReservations::class)
+        ->callTableAction('reservation_cancel', $reservation);
+
+    expect($reservation->fresh()->status)->toBe(ReservationStatus::Cancelled)
+        ->and(ReservationAction::query()->sole()->staff->is($this->staff))->toBeTrue();
+});
+
+it('relies on the host policy: staff who cannot update a reservation cannot act on it', function () {
+    Gate::policy(Reservation::class, ReadOnlyReservationPolicy::class);
+    $reservation = reservationIn(ReservationStatus::Pending);
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->assertActionHidden('reservation_confirm');
+
+    livewire(ListReservations::class)
+        ->assertTableActionHidden('reservation_confirm', $reservation);
+});
+
+it('translates the actions in English and Ukrainian', function () {
+    app()->setLocale('uk');
+
+    foreach (ReservationActionType::cases() as $type) {
+        expect(__('lodgekit::reservation.actions.' . $type->value))
+            ->not->toBe('lodgekit::reservation.actions.' . $type->value)
+            ->not->toBe(__('lodgekit::reservation.actions.' . $type->value, locale: 'en'));
+    }
+
+    expect(ReservationResource::reservationActions())->toHaveCount(count(ReservationActionType::cases()));
+});
