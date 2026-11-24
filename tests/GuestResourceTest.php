@@ -1,5 +1,6 @@
 <?php
 
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Gate;
 use Lodgekit\Filament\Pages\PropertySettings;
@@ -7,8 +8,11 @@ use Lodgekit\Filament\Resources\GuestResource;
 use Lodgekit\Filament\Resources\GuestResource\Pages\CreateGuest;
 use Lodgekit\Filament\Resources\GuestResource\Pages\EditGuest;
 use Lodgekit\Filament\Resources\GuestResource\Pages\ListGuests;
+use Lodgekit\Filament\Resources\GuestResource\Pages\ViewGuest;
+use Lodgekit\Filament\Resources\GuestResource\RelationManagers\ReservationsRelationManager;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\Guest;
+use Lodgekit\Models\Reservation;
 use Lodgekit\Tests\Support\CustomGuest;
 use Lodgekit\Tests\Support\DenyGuestPolicy;
 use Lodgekit\Tests\Support\TestUser;
@@ -190,6 +194,71 @@ it('bulk deletes guests', function () {
         ->callTableBulkAction('delete', $guests);
 
     expect(Guest::query()->count())->toBe(0);
+});
+
+it('lists the guest\'s reservations on the guest page', function () {
+    createTestProperty();
+
+    $guest = Guest::factory()->create();
+    $mine = Reservation::factory()->count(2)->create(['guest_id' => $guest->id]);
+    $others = Reservation::factory()->create();
+
+    $this->get(GuestResource::getUrl('view', ['record' => $guest]))->assertSuccessful();
+
+    livewire(ReservationsRelationManager::class, ['ownerRecord' => $guest, 'pageClass' => ViewGuest::class])
+        ->assertCanSeeTableRecords($mine)
+        ->assertCanNotSeeTableRecords([$others]);
+});
+
+it('anonymises a guest from the guest page after a confirmation, keeping their reservations', function () {
+    createTestProperty();
+
+    $guest = Guest::factory()->create(['name' => 'Alice Smith', 'email' => 'alice@example.com']);
+    $reservation = Reservation::factory()->create(['guest_id' => $guest->id]);
+
+    livewire(ViewGuest::class, ['record' => $guest->getKey()])
+        ->assertActionExists('anonymise', fn (Action $action): bool => $action->isConfirmationRequired())
+        ->callAction('anonymise')
+        ->assertNotified();
+
+    expect($guest->fresh())
+        ->isAnonymised()->toBeTrue()
+        ->email->toBeNull()
+        ->and($reservation->fresh()->guest_id)->toBe($guest->id);
+});
+
+it('anonymises a guest from the edit page', function () {
+    createTestProperty();
+
+    $guest = Guest::factory()->create();
+
+    livewire(EditGuest::class, ['record' => $guest->getKey()])
+        ->callAction('anonymise');
+
+    expect($guest->fresh()->isAnonymised())->toBeTrue();
+});
+
+it('shows an anonymised guest under the placeholder name and refuses to edit them', function () {
+    createTestProperty();
+
+    $guest = Guest::factory()->create(['name' => 'Alice Smith']);
+    $guest->anonymise();
+
+    app()->setLocale('en');
+
+    livewire(ListGuests::class)
+        ->assertCanSeeTableRecords([$guest])
+        ->assertSee('Anonymised guest')
+        ->assertDontSee('Alice Smith');
+
+    livewire(ViewGuest::class, ['record' => $guest->getKey()])
+        ->assertSee('Anonymised guest')
+        ->assertActionHidden('anonymise')
+        ->assertActionHidden('edit');
+
+    expect(GuestResource::canEdit($guest))->toBeFalse();
+
+    $this->get(GuestResource::getUrl('edit', ['record' => $guest]))->assertForbidden();
 });
 
 it('leaves access to the guest resource to the host policy', function () {

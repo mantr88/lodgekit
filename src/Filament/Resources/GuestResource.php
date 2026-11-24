@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Lodgekit\Filament\Resources;
 
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
@@ -19,9 +22,12 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Model;
 use Lodgekit\Filament\Resources\GuestResource\Pages\CreateGuest;
 use Lodgekit\Filament\Resources\GuestResource\Pages\EditGuest;
 use Lodgekit\Filament\Resources\GuestResource\Pages\ListGuests;
+use Lodgekit\Filament\Resources\GuestResource\Pages\ViewGuest;
+use Lodgekit\Filament\Resources\GuestResource\RelationManagers\ReservationsRelationManager;
 use Lodgekit\Http\Middleware\EnsurePropertyIsConfigured;
 use Lodgekit\LodgekitPlugin;
 use Lodgekit\ModelMap;
@@ -118,6 +124,7 @@ class GuestResource extends Resource
                     ->sortable(),
             ])
             ->recordActions([
+                ViewAction::make(),
                 EditAction::make(),
                 static::deleteAction(),
             ])
@@ -126,6 +133,64 @@ class GuestResource extends Resource
                     static::deleteBulkAction(),
                 ]),
             ]);
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                TextEntry::make('name')
+                    ->label(__('lodgekit::guest.fields.name')),
+                TextEntry::make('email')
+                    ->label(__('lodgekit::guest.fields.email'))
+                    ->placeholder('—'),
+                TextEntry::make('phone')
+                    ->label(__('lodgekit::guest.fields.phone'))
+                    ->placeholder('—'),
+                TextEntry::make('notes')
+                    ->label(__('lodgekit::guest.fields.notes'))
+                    ->placeholder('—')
+                    ->columnSpanFull(),
+                TextEntry::make('anonymised_at')
+                    ->label(__('lodgekit::guest.fields.anonymised_at'))
+                    ->dateTime()
+                    ->visible(fn (Guest $record): bool => $record->isAnonymised()),
+            ]);
+    }
+
+    /**
+     * An anonymised guest is a placeholder for history and occupancy only: it is never edited back into a real person.
+     */
+    public static function canEdit(Model $record): bool
+    {
+        if ($record instanceof Guest && $record->isAnonymised()) {
+            return false;
+        }
+
+        return parent::canEdit($record);
+    }
+
+    /**
+     * Irreversibly erases a guest's personal details on request; their reservations stay (GLOSSARY.md).
+     */
+    public static function anonymiseAction(): Action
+    {
+        return Action::make('anonymise')
+            ->label(__('lodgekit::guest.actions.anonymise.label'))
+            ->icon(Heroicon::OutlinedShieldExclamation)
+            ->color('danger')
+            ->authorize(fn (Guest $record): bool => static::canEdit($record))
+            ->requiresConfirmation()
+            ->modalHeading(__('lodgekit::guest.actions.anonymise.heading'))
+            ->modalDescription(__('lodgekit::guest.actions.anonymise.description'))
+            ->modalSubmitActionLabel(__('lodgekit::guest.actions.anonymise.submit'))
+            ->successNotificationTitle(__('lodgekit::guest.actions.anonymise.success'))
+            ->successRedirectUrl(fn (Guest $record): string => static::getUrl('view', ['record' => $record]))
+            ->action(function (Guest $record, Action $action): void {
+                $record->anonymise();
+
+                $action->success();
+            });
     }
 
     /**
@@ -156,6 +221,16 @@ class GuestResource extends Resource
     }
 
     /**
+     * @return array<class-string>
+     */
+    public static function getRelations(): array
+    {
+        return [
+            ReservationsRelationManager::class,
+        ];
+    }
+
+    /**
      * @return array<string, PageRegistration>
      */
     public static function getPages(): array
@@ -163,6 +238,7 @@ class GuestResource extends Resource
         return [
             'index' => ListGuests::route('/'),
             'create' => CreateGuest::route('/create'),
+            'view' => ViewGuest::route('/{record}'),
             'edit' => EditGuest::route('/{record}/edit'),
         ];
     }

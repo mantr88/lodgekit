@@ -14,6 +14,7 @@ return new class extends Migration
             $table->string('email')->nullable();
             $table->string('phone')->nullable();
             $table->text('notes')->nullable();
+            $table->timestamp('anonymised_at')->nullable();
             $table->timestamps();
         });
     }

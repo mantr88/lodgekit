@@ -14,6 +14,7 @@ class EditGuest extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            GuestResource::anonymiseAction(),
             GuestResource::deleteAction(),
         ];
     }
