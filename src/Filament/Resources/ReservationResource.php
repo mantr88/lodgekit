@@ -589,7 +589,7 @@ class ReservationResource extends Resource
         return $departureDate->gt($arrivalDate) ? [$arrivalDate, $departureDate] : null;
     }
 
-    protected static function formatDate(?CarbonInterface $date): ?string
+    public static function formatDate(?CarbonInterface $date): ?string
     {
         return $date?->isoFormat('L');
     }

@@ -3,6 +3,7 @@
 use Illuminate\Database\QueryException;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\Guest;
+use Lodgekit\Models\Reservation;
 use Lodgekit\Tests\Support\CustomGuest;
 
 it('stores a required name and optional email, phone and notes', function () {
@@ -59,6 +60,64 @@ it('has a factory that creates valid guests', function () {
 
     expect($guest)->toBeInstanceOf(Guest::class)
         ->and($guest->name)->toBeString()->not->toBeEmpty();
+});
+
+it('anonymises a guest irreversibly while keeping their reservations', function () {
+    $guest = Guest::factory()->create([
+        'name' => 'Alice Smith',
+        'email' => 'alice@example.com',
+        'phone' => '+380501234567',
+        'notes' => 'Prefers a quiet room.',
+    ]);
+    $reservation = Reservation::factory()->create(['guest_id' => $guest->id]);
+
+    expect($guest->isAnonymised())->toBeFalse();
+
+    $guest->anonymise();
+
+    $fresh = $guest->fresh();
+
+    expect($fresh->isAnonymised())->toBeTrue()
+        ->and($fresh->anonymised_at)->not->toBeNull()
+        ->and($fresh->getRawOriginal('name'))->not->toContain('Alice')
+        ->and($fresh->email)->toBeNull()
+        ->and($fresh->phone)->toBeNull()
+        ->and($fresh->notes)->toBeNull()
+        ->and($fresh->reservations()->pluck('id')->all())->toBe([$reservation->id])
+        ->and($reservation->fresh()->guest->is($fresh))->toBeTrue();
+});
+
+it('shows every anonymised guest under one fixed placeholder name in the current language', function () {
+    $first = Guest::factory()->create(['name' => 'Alice Smith']);
+    $second = Guest::factory()->create(['name' => 'Bob Jones']);
+
+    $first->anonymise();
+    $second->anonymise();
+
+    app()->setLocale('en');
+    expect($first->fresh()->name)->toBe('Anonymised guest')
+        ->and($second->fresh()->name)->toBe('Anonymised guest');
+
+    app()->setLocale('uk');
+    expect($first->fresh()->name)->toBe('Анонімізований гість');
+});
+
+it('refuses to turn an anonymised guest back into a real person', function () {
+    $guest = Guest::factory()->create();
+    $guest->anonymise();
+
+    $guest->fresh()->update(['name' => 'Alice Smith', 'email' => 'alice@example.com']);
+})->throws(LogicException::class);
+
+it('leaves an already anonymised guest untouched when anonymised again', function () {
+    $guest = Guest::factory()->create();
+    $guest->anonymise();
+    $anonymisedAt = $guest->fresh()->anonymised_at;
+
+    $this->travel(1)->hour();
+    $guest->fresh()->anonymise();
+
+    expect($guest->fresh()->anonymised_at->equalTo($anonymisedAt))->toBeTrue();
 });
 
 it('creates the replacement model through the factory when one is configured', function () {
