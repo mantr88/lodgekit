@@ -7,7 +7,9 @@ namespace Lodgekit\Models;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Lodgekit\Database\Factories\GuestFactory;
+use Lodgekit\ModelMap;
 
 /**
  * The person who stays in the unit and is responsible for a reservation.
@@ -45,6 +47,17 @@ class Guest extends Model
             'phone' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
         ];
+    }
+
+    /**
+     * @return HasMany<Reservation, $this>
+     */
+    public function reservations(): HasMany
+    {
+        /** @var class-string<Reservation> $model */
+        $model = ModelMap::resolve('reservation');
+
+        return $this->hasMany($model, 'guest_id');
     }
 
     protected static function newFactory(): GuestFactory

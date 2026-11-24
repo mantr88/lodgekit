@@ -10,4 +10,7 @@ return [
         'phone' => 'Телефон',
         'notes' => 'Примітки',
     ],
+    'notifications' => [
+        'cannot_delete_with_reservations' => 'Неможливо видалити гостя, у якого є бронювання.',
+    ],
 ];

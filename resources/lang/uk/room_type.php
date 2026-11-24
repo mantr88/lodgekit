@@ -12,5 +12,6 @@ return [
     ],
     'notifications' => [
         'cannot_delete_with_units' => 'Неможливо видалити тип номера, до якого прив\'язані юніти.',
+        'cannot_delete_with_reservations' => 'Неможливо видалити тип номера, юніти якого мають бронювання.',
     ],
 ];

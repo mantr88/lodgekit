@@ -7,6 +7,7 @@ namespace Lodgekit\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Lodgekit\Database\Factories\RoomTypeFactory;
 use Lodgekit\ModelMap;
 
@@ -44,6 +45,21 @@ class RoomType extends Model
         $model = ModelMap::resolve('unit');
 
         return $this->hasMany($model, 'room_type_id');
+    }
+
+    /**
+     * Reservations on any unit of this room type (the room type of a reservation is derived from its unit).
+     *
+     * @return HasManyThrough<Reservation, Unit, $this>
+     */
+    public function reservations(): HasManyThrough
+    {
+        /** @var class-string<Reservation> $reservationModel */
+        $reservationModel = ModelMap::resolve('reservation');
+        /** @var class-string<Unit> $unitModel */
+        $unitModel = ModelMap::resolve('unit');
+
+        return $this->hasManyThrough($reservationModel, $unitModel, 'room_type_id', 'unit_id');
     }
 
     /**

@@ -20,6 +20,9 @@ return [
         'withdrawn_true' => 'Withdrawn only',
         'withdrawn_false' => 'On sale only',
     ],
+    'notifications' => [
+        'cannot_delete_with_reservations' => 'Cannot delete a unit that has reservations.',
+    ],
     'actions' => [
         'withdraw' => 'Withdraw',
         'return_to_sale' => 'Return to sale',

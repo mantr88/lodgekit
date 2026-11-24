@@ -11,12 +11,14 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Lodgekit\Filament\Resources\GuestResource\Pages\CreateGuest;
 use Lodgekit\Filament\Resources\GuestResource\Pages\EditGuest;
 use Lodgekit\Filament\Resources\GuestResource\Pages\ListGuests;
@@ -117,13 +119,42 @@ class GuestResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                static::deleteAction(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    static::deleteBulkAction(),
                 ]),
             ]);
+    }
+
+    /**
+     * A guest can be deleted only while no reservation refers to them (GLOSSARY.md).
+     */
+    public static function deleteAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->disabled(fn (Guest $record): bool => $record->reservations()->exists())
+            ->tooltip(fn (Guest $record): ?string => $record->reservations()->exists()
+                ? __('lodgekit::guest.notifications.cannot_delete_with_reservations')
+                : null);
+    }
+
+    public static function deleteBulkAction(): DeleteBulkAction
+    {
+        return DeleteBulkAction::make()
+            ->before(function (DeleteBulkAction $action, EloquentCollection $records): void {
+                foreach ($records as $record) {
+                    if ($record instanceof Guest && $record->reservations()->exists()) {
+                        Notification::make()
+                            ->danger()
+                            ->title(__('lodgekit::guest.notifications.cannot_delete_with_reservations'))
+                            ->send();
+
+                        $action->cancel();
+                    }
+                }
+            });
     }
 
     /**

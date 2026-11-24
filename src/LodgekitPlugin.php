@@ -6,6 +6,7 @@ use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Lodgekit\Filament\Pages\PropertySettings;
 use Lodgekit\Filament\Resources\GuestResource;
+use Lodgekit\Filament\Resources\ReservationResource;
 use Lodgekit\Filament\Resources\RoomTypeResource;
 use Lodgekit\Filament\Resources\UnitResource;
 use UnitEnum;
@@ -29,6 +30,7 @@ class LodgekitPlugin implements Plugin
                 RoomTypeResource::class,
                 UnitResource::class,
                 GuestResource::class,
+                ReservationResource::class,
             ]);
     }
 

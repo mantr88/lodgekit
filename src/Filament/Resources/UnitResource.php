@@ -12,6 +12,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -20,6 +21,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Lodgekit\Filament\Resources\UnitResource\Pages\CreateUnit;
 use Lodgekit\Filament\Resources\UnitResource\Pages\EditUnit;
@@ -124,13 +126,42 @@ class UnitResource extends Resource
                 EditAction::make(),
                 static::withdrawAction(),
                 static::returnToSaleAction(),
-                DeleteAction::make(),
+                static::deleteAction(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    static::deleteBulkAction(),
                 ]),
             ]);
+    }
+
+    /**
+     * A unit can be deleted only while no reservation refers to it (GLOSSARY.md).
+     */
+    public static function deleteAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->disabled(fn (Unit $record): bool => $record->reservations()->exists())
+            ->tooltip(fn (Unit $record): ?string => $record->reservations()->exists()
+                ? __('lodgekit::unit.notifications.cannot_delete_with_reservations')
+                : null);
+    }
+
+    public static function deleteBulkAction(): DeleteBulkAction
+    {
+        return DeleteBulkAction::make()
+            ->before(function (DeleteBulkAction $action, EloquentCollection $records): void {
+                foreach ($records as $record) {
+                    if ($record instanceof Unit && $record->reservations()->exists()) {
+                        Notification::make()
+                            ->danger()
+                            ->title(__('lodgekit::unit.notifications.cannot_delete_with_reservations'))
+                            ->send();
+
+                        $action->cancel();
+                    }
+                }
+            });
     }
 
     public static function withdrawAction(): Action

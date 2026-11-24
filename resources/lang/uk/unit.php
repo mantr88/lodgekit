@@ -20,6 +20,9 @@ return [
         'withdrawn_true' => 'Лише виведені',
         'withdrawn_false' => 'Лише у продажу',
     ],
+    'notifications' => [
+        'cannot_delete_with_reservations' => 'Неможливо видалити юніт, за яким є бронювання.',
+    ],
     'actions' => [
         'withdraw' => 'Вивести з продажу',
         'return_to_sale' => 'Повернути у продаж',

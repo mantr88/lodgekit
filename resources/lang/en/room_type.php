@@ -12,5 +12,6 @@ return [
     ],
     'notifications' => [
         'cannot_delete_with_units' => 'Cannot delete room type with units assigned to it.',
+        'cannot_delete_with_reservations' => 'Cannot delete a room type whose units have reservations.',
     ],
 ];
