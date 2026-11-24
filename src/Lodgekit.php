@@ -11,11 +11,13 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Exceptions\PropertyAlreadyConfigured;
 use Lodgekit\Exceptions\PropertyNotConfigured;
 use Lodgekit\Exceptions\ReferenceCollisionException;
 use Lodgekit\Exceptions\ReferenceUnavailable;
+use Lodgekit\Exceptions\ReservationActionNotAllowed;
 use Lodgekit\Exceptions\UnitNotAvailable;
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
@@ -136,6 +138,28 @@ final class Lodgekit
     {
         /** @var QuoteService */
         return app(QuoteService::class);
+    }
+
+    /**
+     * The reservation actions service: what may be done to a reservation next (GLOSSARY.md).
+     */
+    public static function reservationActions(): ReservationActionService
+    {
+        /** @var ReservationActionService */
+        return app(ReservationActionService::class);
+    }
+
+    /**
+     * Performs a reservation action, the only way a reservation's status changes, and records it in the
+     * Action history (GLOSSARY.md, ADR-0003). The staff member is null outside the panel.
+     *
+     * @throws PropertyNotConfigured
+     * @throws ReservationActionNotAllowed
+     * @throws UnitNotAvailable
+     */
+    public static function performReservationAction(Reservation $reservation, ReservationActionType $action, ?Model $staff = null): Reservation
+    {
+        return self::reservationActions()->perform($reservation, $action, $staff);
     }
 
     /**
@@ -493,9 +517,11 @@ final class Lodgekit
     /**
      * The calendar dates of the nights from arrival up to, not including, departure, in ascending order.
      *
+     * @internal Shared with the reservation actions service.
+     *
      * @return list<string>
      */
-    private static function nightsBetween(CarbonImmutable $arrival, CarbonImmutable $departure): array
+    public static function nightsBetween(CarbonImmutable $arrival, CarbonImmutable $departure): array
     {
         $nights = [];
         $cursor = $arrival;
@@ -528,9 +554,11 @@ final class Lodgekit
     /**
      * Reports that a unit is not available for the requested nights (ADR-0003).
      *
+     * @internal Shared with the reservation actions service.
+     *
      * @param  list<string>  $nights
      */
-    private static function failUnavailableUnit(?Reservation $conflictingReservation, array $nights): never
+    public static function failUnavailableUnit(?Reservation $conflictingReservation, array $nights): never
     {
         $conflictingNights = [];
 

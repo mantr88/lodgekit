@@ -34,6 +34,7 @@ class LodgekitServiceProvider extends PackageServiceProvider
     {
         $this->app->singleton(AvailabilityService::class);
         $this->app->singleton(QuoteService::class);
+        $this->app->singleton(ReservationActionService::class);
     }
 
     /**
@@ -46,6 +47,9 @@ class LodgekitServiceProvider extends PackageServiceProvider
             'create_room_types_table',
             'create_units_table',
             'create_guests_table',
+            'create_reservations_table',
+            'create_reservation_nights_table',
+            'create_reservation_actions_table',
         ];
     }
 }
