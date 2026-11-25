@@ -2,9 +2,13 @@
 
 namespace Lodgekit;
 
+use Closure;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
+use Filament\Resources\ResourceConfiguration;
+use Lodgekit\Enums\DailyOperationsView;
 use Lodgekit\Filament\Pages\PropertySettings;
+use Lodgekit\Filament\Resources\DailyOperationsResource;
 use Lodgekit\Filament\Resources\GuestResource;
 use Lodgekit\Filament\Resources\ReservationResource;
 use Lodgekit\Filament\Resources\RoomTypeResource;
@@ -14,6 +18,16 @@ use UnitEnum;
 class LodgekitPlugin implements Plugin
 {
     protected string | UnitEnum | null $navigationGroup = null;
+
+    /**
+     * @var array<string, bool>
+     */
+    protected array $dailyOperationsViews = [];
+
+    /**
+     * @var array<string, string | Closure>
+     */
+    protected array $dailyOperationsLabels = [];
 
     public function getId(): string
     {
@@ -31,6 +45,7 @@ class LodgekitPlugin implements Plugin
                 UnitResource::class,
                 GuestResource::class,
                 ReservationResource::class,
+                ...$this->dailyOperationsConfigurations(),
             ]);
     }
 
@@ -51,6 +66,75 @@ class LodgekitPlugin implements Plugin
         return $this->navigationGroup;
     }
 
+    /**
+     * Shows or hides the Arrivals view (it is shown by default).
+     */
+    public function arrivals(bool $enabled = true): static
+    {
+        return $this->dailyOperationsView(DailyOperationsView::Arrivals, $enabled);
+    }
+
+    /**
+     * Shows or hides the In-house view (it is shown by default).
+     */
+    public function inHouse(bool $enabled = true): static
+    {
+        return $this->dailyOperationsView(DailyOperationsView::InHouse, $enabled);
+    }
+
+    /**
+     * Shows or hides the Departures view (it is shown by default).
+     */
+    public function departures(bool $enabled = true): static
+    {
+        return $this->dailyOperationsView(DailyOperationsView::Departures, $enabled);
+    }
+
+    /**
+     * Relabels the Arrivals view; null restores the translated default.
+     */
+    public function arrivalsLabel(string | Closure | null $label): static
+    {
+        return $this->dailyOperationsLabel(DailyOperationsView::Arrivals, $label);
+    }
+
+    /**
+     * Relabels the In-house view; null restores the translated default.
+     */
+    public function inHouseLabel(string | Closure | null $label): static
+    {
+        return $this->dailyOperationsLabel(DailyOperationsView::InHouse, $label);
+    }
+
+    /**
+     * Relabels the Departures view; null restores the translated default.
+     */
+    public function departuresLabel(string | Closure | null $label): static
+    {
+        return $this->dailyOperationsLabel(DailyOperationsView::Departures, $label);
+    }
+
+    public function isDailyOperationsViewEnabled(DailyOperationsView $view): bool
+    {
+        return $this->dailyOperationsViews[$view->value] ?? true;
+    }
+
+    /**
+     * The label of a view in the navigation and as its page title: the one set here, or the translated default.
+     */
+    public function getDailyOperationsLabel(DailyOperationsView $view): string
+    {
+        $label = $this->dailyOperationsLabels[$view->value] ?? null;
+
+        if ($label instanceof Closure) {
+            $label = $label();
+        }
+
+        return filled($label)
+            ? (string) $label
+            : (string) __('lodgekit::daily_operations.views.' . $view->translationKey());
+    }
+
     public static function make(): static
     {
         return app(static::class);
@@ -62,5 +146,41 @@ class LodgekitPlugin implements Plugin
         $plugin = filament(app(static::class)->getId());
 
         return $plugin;
+    }
+
+    protected function dailyOperationsView(DailyOperationsView $view, bool $enabled): static
+    {
+        $this->dailyOperationsViews[$view->value] = $enabled;
+
+        return $this;
+    }
+
+    protected function dailyOperationsLabel(DailyOperationsView $view, string | Closure | null $label): static
+    {
+        if ($label === null) {
+            unset($this->dailyOperationsLabels[$view->value]);
+        } else {
+            $this->dailyOperationsLabels[$view->value] = $label;
+        }
+
+        return $this;
+    }
+
+    /**
+     * One configuration of the daily operations resource per enabled view.
+     *
+     * @return list<ResourceConfiguration>
+     */
+    protected function dailyOperationsConfigurations(): array
+    {
+        $configurations = [];
+
+        foreach (DailyOperationsView::cases() as $view) {
+            if ($this->isDailyOperationsViewEnabled($view)) {
+                $configurations[] = DailyOperationsResource::make($view->value);
+            }
+        }
+
+        return $configurations;
     }
 }
