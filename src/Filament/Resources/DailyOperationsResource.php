@@ -83,6 +83,9 @@ class DailyOperationsResource extends Resource
         return static::label();
     }
 
+    /**
+     * Deliberately the same as the plural label: a view has no single-record pages, so there is no singular to show.
+     */
     public static function getModelLabel(): string
     {
         return static::label();
@@ -172,17 +175,18 @@ class DailyOperationsResource extends Resource
                 ...($view->tracksOverdue() ? [
                     TextColumn::make('overdue')
                         ->label(__('lodgekit::daily_operations.columns.overdue'))
-                        ->state(fn (Reservation $record): bool => $view->isOverdue($record, $today))
+                        // A flag is true or null: Filament renders a badge for any non-blank state, and false is not blank
+                        ->state(fn (Reservation $record): ?bool => $view->isOverdue($record, $today) ?: null)
                         ->badge()
                         ->color('danger')
-                        ->formatStateUsing(fn (bool $state): ?string => $state ? __('lodgekit::daily_operations.flags.overdue') : null),
+                        ->formatStateUsing(fn (?bool $state): ?string => $state ? __('lodgekit::daily_operations.flags.overdue') : null),
                 ] : []),
                 TextColumn::make('unit_withdrawn')
                     ->label(__('lodgekit::daily_operations.columns.unit'))
-                    ->state(fn (Reservation $record): bool => $record->unit->isWithdrawn())
+                    ->state(fn (Reservation $record): ?bool => $record->unit->isWithdrawn() ?: null)
                     ->badge()
                     ->color('warning')
-                    ->formatStateUsing(fn (bool $state): ?string => $state ? __('lodgekit::unit.status.withdrawn') : null),
+                    ->formatStateUsing(fn (?bool $state): ?string => $state ? __('lodgekit::unit.status.withdrawn') : null),
             ])
             ->recordUrl(fn (Reservation $record): ?string => ReservationResource::canView($record)
                 ? ReservationResource::getUrl('view', ['record' => $record])

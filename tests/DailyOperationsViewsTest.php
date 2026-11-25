@@ -89,7 +89,18 @@ it('marks arrivals with an earlier arrival date as overdue', function () {
 
     dailyView(DailyOperationsView::Arrivals)
         ->assertTableColumnStateSet('overdue', true, $overdue)
-        ->assertTableColumnStateSet('overdue', false, $today);
+        ->assertTableColumnStateSet('overdue', null, $today);
+});
+
+it('renders the overdue badge only on overdue rows', function () {
+    dailyStay(ReservationStatus::Confirmed, '2026-06-10', '2026-06-12');
+    dailyStay(ReservationStatus::Confirmed, '2026-06-09', '2026-06-12');
+
+    $html = dailyView(DailyOperationsView::Arrivals)->html();
+
+    // Row actions are danger-coloured too, so only count badges
+    expect(preg_match_all('/class="fi-badge[^"]*fi-color-danger/', $html))->toBe(1)
+        ->and(substr_count($html, '>' . __('lodgekit::daily_operations.flags.overdue') . '</span>'))->toBe(1);
 });
 
 // In-house
@@ -127,7 +138,7 @@ it('marks departures with an earlier departure date as overdue', function () {
 
     dailyView(DailyOperationsView::Departures)
         ->assertTableColumnStateSet('overdue', true, $overdue)
-        ->assertTableColumnStateSet('overdue', false, $today);
+        ->assertTableColumnStateSet('overdue', null, $today);
 });
 
 it('does not track overdue in In-house', function () {
@@ -147,7 +158,7 @@ it('computes today in the property time zone', function () {
     dailyView(DailyOperationsView::Arrivals)
         ->assertCanSeeTableRecords([$arrivingTodayInKyiv])
         ->assertCanNotSeeTableRecords([$arrivingTomorrowInKyiv])
-        ->assertTableColumnStateSet('overdue', false, $arrivingTodayInKyiv);
+        ->assertTableColumnStateSet('overdue', null, $arrivingTodayInKyiv);
 });
 
 // Withdrawn units
@@ -166,7 +177,7 @@ it('flags reservations on a withdrawn unit in every view', function (DailyOperat
     dailyView($view)
         ->assertCanSeeTableRecords([$withdrawn, $onSale])
         ->assertTableColumnStateSet('unit_withdrawn', true, $withdrawn)
-        ->assertTableColumnStateSet('unit_withdrawn', false, $onSale)
+        ->assertTableColumnStateSet('unit_withdrawn', null, $onSale)
         ->assertSee(__('lodgekit::unit.status.withdrawn'));
 })->with([
     'arrivals' => [DailyOperationsView::Arrivals, ReservationStatus::Confirmed],
