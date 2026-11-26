@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Support\Facades\Validator;
 use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
@@ -39,15 +40,35 @@ it('makes a valid guest', function () {
         ->and($guest->isAnonymised())->toBeFalse();
 });
 
-it('makes valid reservations that never overlap on a unit', function () {
+it('makes valid reservations, each on its own unit', function () {
     createTestProperty();
 
     $reservations = Reservation::factory()->count(6)->create();
 
     expect($reservations->pluck('reference')->unique())->toHaveCount(6)
+        ->and($reservations->pluck('unit_id')->unique())->toHaveCount(6)
         ->and($reservations->every(fn (Reservation $reservation): bool => $reservation->departure_date->gt($reservation->arrival_date)))->toBeTrue()
         ->and($reservations->every(fn (Reservation $reservation): bool => $reservation->adults <= $reservation->unit->roomType->max_adults))->toBeTrue()
         ->and(ReservationNight::query()->count())->toBe($reservations->sum(fn (Reservation $reservation): int => $reservation->nights))
+        ->and(ReservationNight::query()->selectRaw('unit_id, night')->groupBy('unit_id', 'night')->havingRaw('count(*) > 1')->count())->toBe(0);
+});
+
+it('makes reservations that share a unit without overlapping when their dates are given', function () {
+    createTestProperty();
+    $unit = Unit::factory()->create();
+
+    $reservations = Reservation::factory()
+        ->count(3)
+        ->for($unit)
+        ->state(new Sequence(
+            ['arrival_date' => '2030-01-01', 'departure_date' => '2030-01-03'],
+            ['arrival_date' => '2030-01-03', 'departure_date' => '2030-01-04'],
+            ['arrival_date' => '2030-01-10', 'departure_date' => '2030-01-12'],
+        ))
+        ->create();
+
+    expect($reservations->pluck('unit_id')->unique()->all())->toBe([$unit->id])
+        ->and(ReservationNight::query()->where('unit_id', $unit->id)->count())->toBe(5)
         ->and(ReservationNight::query()->selectRaw('unit_id, night')->groupBy('unit_id', 'night')->havingRaw('count(*) > 1')->count())->toBe(0);
 });
 
@@ -59,13 +80,17 @@ it('does not occupy nights for a cancelled reservation', function () {
     expect(ReservationNight::query()->count())->toBe(0);
 });
 
-it('makes a night row for a reservation', function () {
+it('makes a night row that is the single night of a reservation', function () {
     createTestProperty();
 
     $night = ReservationNight::factory()->create();
 
     expect($night->reservation)->toBeInstanceOf(Reservation::class)
-        ->and($night->unit_id)->toBe($night->reservation->unit_id);
+        ->and($night->reservation->status->occupiesNights())->toBeTrue()
+        ->and($night->unit_id)->toBe($night->reservation->unit_id)
+        ->and($night->night->toDateString())->toBe($night->reservation->arrival_date->toDateString())
+        ->and($night->reservation->occupiedNights)->toHaveCount(1)
+        ->and($night->reservation->occupiedNights->first()->is($night))->toBeTrue();
 });
 
 it('makes a recorded reservation action', function () {
@@ -78,4 +103,13 @@ it('makes a recorded reservation action', function () {
         ->and($action->from_status)->toBe(ReservationStatus::Pending)
         ->and($action->to_status)->toBe(ReservationStatus::Confirmed)
         ->and($action->staff_type)->toBeNull();
+});
+
+it('records an action on a reservation that is in the resulting status', function () {
+    createTestProperty();
+
+    $action = ReservationAction::factory()->action(ReservationActionType::CheckOut)->create();
+
+    expect($action->to_status)->toBe(ReservationStatus::CheckedOut)
+        ->and($action->reservation->status)->toBe(ReservationStatus::CheckedOut);
 });

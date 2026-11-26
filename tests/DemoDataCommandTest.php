@@ -1,11 +1,14 @@
 <?php
 
 use Carbon\CarbonImmutable;
+use Lodgekit\Console\DemoDataCommand;
+use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Lodgekit;
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\Reservation;
+use Lodgekit\Models\ReservationAction;
 use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
@@ -74,15 +77,64 @@ it('refuses to run when reservations already exist', function () {
         ->and(Guest::query()->count())->toBe(1);
 });
 
+it('names the demo guests from its fixed list', function () {
+    artisan('lodgekit:demo')->assertSuccessful();
+
+    $names = array_column(DemoDataCommand::GUESTS, 0);
+
+    expect(Guest::query()->pluck('name')->diff($names))->toBeEmpty()
+        ->and(Guest::query()->pluck('email')->every(fn (string $email): bool => str_ends_with($email, '@example.com')))->toBeTrue()
+        ->and(Guest::query()->pluck('phone')->every(fn (string $phone): bool => str_starts_with($phone, '+380')))->toBeTrue();
+});
+
+it('performs the actions at plausible moments in the property time zone', function () {
+    artisan('lodgekit:demo')->assertSuccessful();
+
+    $checkedOut = Reservation::query()->where('status', ReservationStatus::CheckedOut)->get();
+    $inHouse = Reservation::query()->where('status', ReservationStatus::CheckedIn)->get();
+
+    expect($checkedOut)->not->toBeEmpty()
+        ->and($checkedOut->every(fn (Reservation $reservation): bool => $reservation->checkedOutAt()->toDateString() === $reservation->departure_date->toDateString()))->toBeTrue()
+        ->and($checkedOut->every(fn (Reservation $reservation): bool => $reservation->checkedOutAt()->hour === 12))->toBeTrue()
+        ->and($checkedOut->every(fn (Reservation $reservation): bool => $reservation->checkedInAt()->toDateString() === $reservation->arrival_date->toDateString()))->toBeTrue()
+        ->and($checkedOut->every(fn (Reservation $reservation): bool => ! Lodgekit::reservationActions()->can($reservation, ReservationActionType::UndoCheckOut)))->toBeTrue()
+        ->and($inHouse)->not->toBeEmpty()
+        ->and($inHouse->every(fn (Reservation $reservation): bool => $reservation->checkedInAt()->toDateString() === $reservation->arrival_date->toDateString()))->toBeTrue()
+        ->and($inHouse->every(fn (Reservation $reservation): bool => $reservation->checkedInAt()->hour === 14))->toBeTrue();
+});
+
+it('never records an action in the future', function () {
+    artisan('lodgekit:demo')->assertSuccessful();
+
+    expect(ReservationAction::query()->pluck('performed_at')->every(fn ($performedAt): bool => $performedAt->lte(now())))->toBeTrue();
+});
+
 it('runs over existing reservations when forced, reusing the property', function () {
-    $property = createTestProperty();
+    Lodgekit::createProperty([
+        'name' => 'Hostel Dnipro',
+        'timezone' => 'Europe/Kyiv',
+        'currency' => 'UAH',
+        'check_in_hour' => 14,
+        'check_out_hour' => 12,
+    ]);
     Reservation::factory()->create();
 
     artisan('lodgekit:demo --force')->assertSuccessful();
 
     expect(Property::query()->count())->toBe(1)
-        ->and(Property::query()->firstOrFail()->name)->toBe($property->name)
+        ->and(Property::query()->firstOrFail()->name)->toBe('Hostel Dnipro')
         ->and(Reservation::query()->count())->toBeGreaterThan(10);
+});
+
+it('skips stays on a unit that cannot take them without leaving a guest behind', function () {
+    createTestProperty();
+    $unit = Unit::factory()->withdrawn()->create(['name' => '101']);
+
+    artisan('lodgekit:demo')->assertSuccessful();
+
+    expect(Reservation::query()->where('unit_id', $unit->id)->exists())->toBeFalse()
+        ->and(Reservation::query()->count())->toBeGreaterThan(5)
+        ->and(Guest::query()->doesntHave('reservations')->count())->toBe(0);
 });
 
 it('uses the property that is already set up', function () {

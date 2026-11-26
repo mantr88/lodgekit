@@ -6,6 +6,7 @@ namespace Lodgekit\Database\Factories;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Collection;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\Guest;
@@ -15,6 +16,11 @@ use Lodgekit\Models\Unit;
 use Lodgekit\Support\Reference;
 
 /**
+ * A reservation that occupies its nights when its status does. By default each one gets its own unit and
+ * random dates, so reservations never overlap. To put several on a shared unit, give the dates explicitly
+ * (for example with a `Sequence`), because random dates may overlap and the nights are claimed through the
+ * overbooking guard's unique index.
+ *
  * @extends Factory<Reservation>
  */
 class ReservationFactory extends Factory
@@ -76,6 +82,14 @@ class ReservationFactory extends Factory
                 }
             }
         });
+    }
+
+    /**
+     * Skips the automatic insertion of night rows, so that nights can be created by hand.
+     */
+    public function withoutAfterCreating(): static
+    {
+        return $this->newInstance(['afterCreating' => new Collection]);
     }
 
     public function status(ReservationStatus $status): static
