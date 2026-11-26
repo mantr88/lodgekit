@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Lodgekit\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
+use Lodgekit\Database\Factories\PropertyFactory;
 use Lodgekit\ModelMap;
 use Lodgekit\Support\Currencies;
 
@@ -24,6 +26,9 @@ use Lodgekit\Support\Currencies;
  */
 class Property extends Model
 {
+    /** @use HasFactory<PropertyFactory> */
+    use HasFactory;
+
     public const SINGLETON_ID = 1;
 
     public $incrementing = false;
@@ -78,6 +83,11 @@ class Property extends Model
         static::creating(function (self $property): void {
             $property->setAttribute('id', self::SINGLETON_ID);
         });
+    }
+
+    protected static function newFactory(): PropertyFactory
+    {
+        return PropertyFactory::new();
     }
 
     protected function casts(): array

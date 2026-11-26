@@ -6,10 +6,12 @@ namespace Lodgekit\Models;
 
 use Carbon\CarbonImmutable;
 use Filament\Models\Contracts\HasName;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Lodgekit\Database\Factories\ReservationActionFactory;
 use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Lodgekit;
@@ -33,6 +35,9 @@ use LogicException;
  */
 class ReservationAction extends Model
 {
+    /** @use HasFactory<ReservationActionFactory> */
+    use HasFactory;
+
     public $timestamps = false;
 
     protected $table = 'reservation_actions';
@@ -110,6 +115,11 @@ class ReservationAction extends Model
         static::deleting(function (): never {
             throw new LogicException('A recorded reservation action cannot be deleted.');
         });
+    }
+
+    protected static function newFactory(): ReservationActionFactory
+    {
+        return ReservationActionFactory::new();
     }
 
     protected function casts(): array
