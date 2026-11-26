@@ -71,7 +71,9 @@ it('refuses to run when reservations already exist', function () {
     createTestProperty();
     Reservation::factory()->create();
 
-    artisan('lodgekit:demo')->assertFailed();
+    artisan('lodgekit:demo')
+        ->expectsOutputToContain(__('lodgekit::demo.refused'))
+        ->assertFailed();
 
     expect(Reservation::query()->count())->toBe(1)
         ->and(Guest::query()->count())->toBe(1);
@@ -135,6 +137,31 @@ it('skips stays on a unit that cannot take them without leaving a guest behind',
     expect(Reservation::query()->where('unit_id', $unit->id)->exists())->toBeFalse()
         ->and(Reservation::query()->count())->toBeGreaterThan(5)
         ->and(Guest::query()->doesntHave('reservations')->count())->toBe(0);
+});
+
+it('skips a stay that conflicts with an existing reservation and says why', function () {
+    createTestProperty();
+    $unit = Unit::factory()->create(['name' => '101']);
+    $existing = Reservation::factory()->for($unit)->create(['arrival_date' => '2026-06-10', 'departure_date' => '2026-06-11']);
+
+    artisan('lodgekit:demo --force')
+        ->expectsOutputToContain($existing->reference)
+        ->assertSuccessful();
+
+    expect(Reservation::query()->where('unit_id', $unit->id)->whereKeyNot($existing->id)->whereDate('arrival_date', '2026-06-10')->exists())->toBeFalse()
+        ->and(Reservation::query()->count())->toBeGreaterThan(5)
+        ->and(Guest::query()->doesntHave('reservations')->count())->toBe(0);
+});
+
+it('takes today in the time zone of the property, not in UTC', function () {
+    // 2026-06-10 01:30 in Kyiv is still 2026-06-09 in UTC
+    $this->travelTo(CarbonImmutable::parse('2026-06-10 01:30:00', 'Europe/Kyiv'));
+
+    artisan('lodgekit:demo')->assertSuccessful();
+
+    expect(Reservation::query()->whereIn('status', [ReservationStatus::Pending, ReservationStatus::Confirmed])->whereDate('arrival_date', '2026-06-10')->exists())->toBeTrue()
+        ->and(Reservation::query()->where('status', ReservationStatus::CheckedIn)->whereDate('departure_date', '2026-06-10')->exists())->toBeTrue()
+        ->and(ReservationAction::query()->pluck('performed_at')->every(fn ($performedAt): bool => $performedAt->lte(now())))->toBeTrue();
 });
 
 it('uses the property that is already set up', function () {

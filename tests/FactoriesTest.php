@@ -4,6 +4,7 @@ use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Support\Facades\Validator;
 use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
+use Lodgekit\Lodgekit;
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\Reservation;
@@ -112,4 +113,43 @@ it('records an action on a reservation that is in the resulting status', functio
 
     expect($action->to_status)->toBe(ReservationStatus::CheckedOut)
         ->and($action->reservation->status)->toBe(ReservationStatus::CheckedOut);
+});
+
+it('records an action on the reservation given with for(), in any order of calls', function () {
+    createTestProperty();
+    $reservation = Reservation::factory()->status(ReservationStatus::CheckedIn)->create();
+
+    $first = ReservationAction::factory()->action(ReservationActionType::CheckOut)->for($reservation)->create();
+    $second = ReservationAction::factory()->for($reservation)->action(ReservationActionType::CheckOut)->create();
+
+    expect($first->reservation_id)->toBe($reservation->id)
+        ->and($second->reservation_id)->toBe($reservation->id)
+        ->and(Reservation::query()->count())->toBe(1);
+});
+
+it('puts a stay that already happened in the past, in the property time zone', function () {
+    createTestProperty();
+    $today = Lodgekit::property()->today();
+
+    $inHouse = Reservation::factory()->status(ReservationStatus::CheckedIn)->create();
+    $checkedOut = Reservation::factory()->status(ReservationStatus::CheckedOut)->create();
+    $noShow = Reservation::factory()->status(ReservationStatus::NoShow)->create();
+
+    expect($inHouse->arrival_date->toDateString())->toBe($today->toDateString())
+        ->and($inHouse->departure_date->gt($today))->toBeTrue()
+        ->and($checkedOut->departure_date->toDateString())->toBe($today->toDateString())
+        ->and($checkedOut->arrival_date->lt($today))->toBeTrue()
+        ->and($noShow->arrival_date->lt($today))->toBeTrue();
+});
+
+it('lets explicit dates win over the dates shifted for the status', function () {
+    createTestProperty();
+
+    $reservation = Reservation::factory()->status(ReservationStatus::CheckedOut)->create([
+        'arrival_date' => '2030-01-01',
+        'departure_date' => '2030-01-03',
+    ]);
+
+    expect($reservation->arrival_date->toDateString())->toBe('2030-01-01')
+        ->and($reservation->departure_date->toDateString())->toBe('2030-01-03');
 });

@@ -48,15 +48,18 @@ class ReservationActionFactory extends Factory
 
     /**
      * Records the action with its own from and to statuses, on a reservation that is in the resulting status.
-     * Call it before `for($reservation)`, which then wins over the generated reservation.
+     * A reservation given with `for($reservation)` is kept, in any order of calls; it is then up to the
+     * caller to hand over one that is in the resulting status.
      */
     public function action(ReservationActionType $action): static
     {
         /** @var class-string<Reservation> $reservationClass */
         $reservationClass = ModelMap::resolve('reservation');
 
-        return $this->state(fn (): array => [
-            'reservation_id' => $reservationClass::factory()->status($action->toStatus()),
+        return $this->state(fn (array $attributes): array => [
+            'reservation_id' => $attributes['reservation_id'] instanceof Factory
+                ? $reservationClass::factory()->status($action->toStatus())
+                : $attributes['reservation_id'],
             'action' => $action,
             'from_status' => $action->fromStatuses()[0],
             'to_status' => $action->toStatus(),

@@ -24,8 +24,9 @@ use Symfony\Component\Console\Input\InputOption;
 /**
  * Fills an empty install with believable data around today, for the demo panel and screenshots.
  *
- * Everything goes through the public PHP API, so the demo data obeys the same overbooking guard and
- * leaves the same Action history as real use. Each stay is created and walked to its status at plausible
+ * Room types, units and guests are created directly; reservations and reservation actions go through the
+ * public PHP API, so the demo data obeys the same overbooking guard and leaves the same Action history as
+ * real use. Each stay is created and walked to its status at plausible
  * moments in the property's time zone (booked days ahead, checked in on the arrival day, checked out on the
  * departure day), never later than now. Actions are performed outside the panel and name no staff member.
  */
@@ -54,8 +55,7 @@ final class DemoDataCommand extends Command
     ];
 
     /**
-     * Room types with their units: name, max adults, max occupancy, base price in minor units, room numbers.
-     * A unit is named after its room number.
+     * Room types with their units: name, max adults, max occupancy, base price in minor units, unit names.
      */
     private const array ROOM_TYPES = [
         ['Single', 1, 2, 90000, [301]],
@@ -64,7 +64,7 @@ final class DemoDataCommand extends Command
     ];
 
     /**
-     * The demo stays: room number, arrival and departure as days from today, the status they end in,
+     * The demo stays: unit name, arrival and departure as days from today, the status they end in,
      * adults and children. Arrivals today and overdue, in-house, departures today and overdue,
      * checked-out, cancelled and no-show stays, and a few ahead.
      */
@@ -128,11 +128,11 @@ final class DemoDataCommand extends Command
         $today = $property->today();
         $created = 0;
 
-        foreach (self::STAYS as $index => [$room, $arrival, $departure, $status, $adults, $children]) {
+        foreach (self::STAYS as $index => [$unitName, $arrival, $departure, $status, $adults, $children]) {
             try {
                 DB::transaction(fn () => $this->createStay(
                     $property,
-                    $units[$room],
+                    $units[$unitName],
                     self::GUESTS[$index % count(self::GUESTS)],
                     $today->addDays($arrival),
                     $today->addDays($departure),
@@ -141,8 +141,8 @@ final class DemoDataCommand extends Command
                     $children,
                 ));
                 $created++;
-            } catch (UnitNotAvailable | ValidationException) {
-                $this->components->warn((string) __('lodgekit::demo.skipped', ['unit' => $room]));
+            } catch (ValidationException $e) {
+                $this->components->warn((string) __('lodgekit::demo.skipped', ['unit' => $unitName, 'reason' => $e->getMessage()]));
             }
         }
 
@@ -166,7 +166,7 @@ final class DemoDataCommand extends Command
         /** @var class-string<Reservation> $model */
         $model = ModelMap::resolve('reservation');
 
-        return $model::query()->exists();
+        return $model::query()->withoutGlobalScopes()->exists();
     }
 
     private function createProperty(): Property
@@ -182,7 +182,7 @@ final class DemoDataCommand extends Command
     }
 
     /**
-     * @return array<int, Unit> the units by room number
+     * @return array<int, Unit> the units by name
      */
     private function createUnits(): array
     {
@@ -193,15 +193,15 @@ final class DemoDataCommand extends Command
 
         $units = [];
 
-        foreach (self::ROOM_TYPES as [$name, $maxAdults, $maxOccupancy, $basePrice, $rooms]) {
+        foreach (self::ROOM_TYPES as [$name, $maxAdults, $maxOccupancy, $basePrice, $unitNames]) {
             $roomType = $roomTypeModel::query()->firstOrCreate(['name' => $name], [
                 'max_adults' => $maxAdults,
                 'max_occupancy' => $maxOccupancy,
                 'base_price' => $basePrice,
             ]);
 
-            foreach ($rooms as $room) {
-                $units[$room] = $unitModel::query()->firstOrCreate(['name' => (string) $room], [
+            foreach ($unitNames as $unitName) {
+                $units[$unitName] = $unitModel::query()->firstOrCreate(['name' => (string) $unitName], [
                     'room_type_id' => $roomType->id,
                     'is_withdrawn' => false,
                 ]);
