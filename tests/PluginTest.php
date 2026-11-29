@@ -23,4 +23,5 @@ it('ships the same translation keys in English and Ukrainian', function (string 
     'guest.php',
     'reservation.php',
     'daily_operations.php',
+    'demo.php',
 ]);

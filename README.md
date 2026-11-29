@@ -29,6 +29,14 @@ use Lodgekit\LodgekitPlugin;
 $panel->plugin(LodgekitPlugin::make());
 ```
 
+## Demo data
+
+```bash
+php artisan lodgekit:demo [--force]
+```
+
+Fills an install with a property, room types, units, guests and reservations around today (arrivals, in-house, departures, overdue, cancelled), for a demo panel or screenshots. Without `--force` the command refuses to run if reservations already exist.
+
 ## Testing
 
 ```bash

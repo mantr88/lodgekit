@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Lodgekit\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Lodgekit\Database\Factories\ReservationNightFactory;
 use Lodgekit\ModelMap;
 
 /**
@@ -21,6 +23,9 @@ use Lodgekit\ModelMap;
  */
 class ReservationNight extends Model
 {
+    /** @use HasFactory<ReservationNightFactory> */
+    use HasFactory;
+
     public $timestamps = false;
 
     protected $table = 'reservation_nights';
@@ -51,6 +56,11 @@ class ReservationNight extends Model
         $model = ModelMap::resolve('unit');
 
         return $this->belongsTo($model, 'unit_id');
+    }
+
+    protected static function newFactory(): ReservationNightFactory
+    {
+        return ReservationNightFactory::new();
     }
 
     protected function casts(): array

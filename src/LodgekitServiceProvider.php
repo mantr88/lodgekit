@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lodgekit;
 
+use Lodgekit\Console\DemoDataCommand;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -21,6 +22,7 @@ class LodgekitServiceProvider extends PackageServiceProvider
             ->hasTranslations()
             ->hasViews(static::$viewNamespace)
             ->hasMigrations($this->getMigrations())
+            ->hasCommand(DemoDataCommand::class)
             ->hasInstallCommand(function (InstallCommand $command): void {
                 $command
                     ->publishConfigFile()
