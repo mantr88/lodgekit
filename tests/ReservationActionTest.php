@@ -21,8 +21,9 @@ pest()->group('db-sensitive');
 beforeEach(function () {
     createTestProperty();
 
-    // 2026-06-10 in the property's time zone (Europe/Kyiv)
-    $this->travelTo(CarbonImmutable::parse('2026-06-10 09:00:00', 'Europe/Kyiv'));
+    // 2026-06-10 in the property's time zone (Europe/Kyiv). Frozen as a UTC instant: older Carbon gives the
+    // models' dates the time zone of the frozen time instead of the application's.
+    $this->travelTo(CarbonImmutable::parse('2026-06-10 09:00:00', 'Europe/Kyiv')->utc());
 });
 
 function stay(ReservationStatus $status, string $arrival = '2026-06-10', string $departure = '2026-06-13', array $attributes = []): Reservation

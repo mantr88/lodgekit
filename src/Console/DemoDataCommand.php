@@ -289,7 +289,14 @@ final class DemoDataCommand extends Command
      */
     private function at(CarbonImmutable $moment, Closure $callback): mixed
     {
-        return CarbonImmutable::withTestNow($moment, $callback);
+        // Older Carbon clears the test time after the callback instead of restoring the one that was set
+        $previous = CarbonImmutable::getTestNow();
+
+        try {
+            return CarbonImmutable::withTestNow($moment, $callback);
+        } finally {
+            CarbonImmutable::setTestNow($previous);
+        }
     }
 
     /**

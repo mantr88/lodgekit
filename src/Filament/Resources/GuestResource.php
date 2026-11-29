@@ -21,6 +21,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Lodgekit\Filament\Resources\GuestResource\Pages\CreateGuest;
@@ -160,14 +161,17 @@ class GuestResource extends Resource
 
     /**
      * An anonymised guest is a placeholder for history and occupancy only: it is never edited back into a real person.
+     *
+     * Overrides the response, not `canEdit()`: page actions ask for the response, and from Filament 5.8 only the
+     * response methods are consulted there. `canEdit()` derives from it.
      */
-    public static function canEdit(Model $record): bool
+    public static function getEditAuthorizationResponse(Model $record): Response
     {
         if ($record instanceof Guest && $record->isAnonymised()) {
-            return false;
+            return Response::deny();
         }
 
-        return parent::canEdit($record);
+        return parent::getEditAuthorizationResponse($record);
     }
 
     /**
