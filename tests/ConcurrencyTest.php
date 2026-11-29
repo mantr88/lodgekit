@@ -9,6 +9,7 @@ use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
+use Lodgekit\Tests\Support\OrderedMigrations;
 
 it('ensures exactly one of two simultaneous overlapping attempts succeeds', function () {
     if (! function_exists('pcntl_fork')) {
@@ -45,7 +46,7 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
 
     Artisan::call('migrate', [
         '--database' => 'concurrency_test',
-        '--path' => realpath(__DIR__ . '/../database/migrations'),
+        '--path' => OrderedMigrations::path(),
         '--realpath' => true,
     ]);
 

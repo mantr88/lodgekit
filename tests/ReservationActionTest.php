@@ -14,6 +14,10 @@ use Lodgekit\Tests\Support\CustomReservationAction;
 use Lodgekit\Tests\Support\FailingReservationAction;
 use Lodgekit\Tests\Support\TestUser;
 
+// DB-sensitive: transactions, row locks and unique-index races are proven on
+// SQLite, MySQL and Postgres in CI (ADR-0003).
+pest()->group('db-sensitive');
+
 beforeEach(function () {
     createTestProperty();
 

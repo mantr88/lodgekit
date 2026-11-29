@@ -72,15 +72,21 @@ it('never holds more than one property', function () {
 it('refuses a second property at the database level', function () {
     Lodgekit::createProperty(propertyAttributes());
 
-    DB::table('properties')->insert([
-        'id' => 2,
-        'name' => 'Second',
-        'timezone' => 'Europe/Kyiv',
-        'currency' => 'UAH',
-        'check_in_hour' => 14,
-        'check_out_hour' => 12,
-    ]);
-})->throws(QueryException::class, 'exactly one property');
+    try {
+        DB::table('properties')->insert([
+            'id' => 2,
+            'name' => 'Second',
+            'timezone' => 'Europe/Kyiv',
+            'currency' => 'UAH',
+            'check_in_hour' => 14,
+            'check_out_hour' => 12,
+        ]);
+        $this->fail('Expected the database to refuse a second property.');
+    } catch (QueryException $e) {
+        // SQLite raises the trigger message; MySQL and Postgres name the CHECK constraint.
+        expect($e->getMessage())->toMatch('/exactly one property|properties_single_row/');
+    }
+})->group('db-sensitive');
 
 it('refuses a duplicate property row at the database level', function () {
     Lodgekit::createProperty(propertyAttributes());
@@ -93,7 +99,7 @@ it('refuses a duplicate property row at the database level', function () {
         'check_in_hour' => 14,
         'check_out_hour' => 12,
     ]);
-})->throws(UniqueConstraintViolationException::class);
+})->throws(UniqueConstraintViolationException::class)->group('db-sensitive');
 
 it('updates the property', function () {
     Lodgekit::createProperty(propertyAttributes());

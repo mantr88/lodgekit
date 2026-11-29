@@ -64,3 +64,85 @@ jobs:
 
       - name: Execute tests
         run: vendor/bin/pest --ci
+
+  # DB-sensitive and concurrency tests (groups `db-sensitive` and `concurrency`)
+  # run against real MySQL and Postgres servers; the rest of the suite stays
+  # on SQLite in the matrix above.
+  run-db-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [mysql, pgsql]
+        include:
+          - engine: mysql
+            image: mysql:8.4
+            port: 3306
+            username: root
+            options: >-
+              --health-cmd "mysqladmin ping -h 127.0.0.1 -ptesting"
+              --health-interval 10s
+              --health-timeout 5s
+              --health-retries 10
+            extensions: pdo_mysql
+          - engine: pgsql
+            image: postgres:17
+            port: 5432
+            username: testing
+            options: >-
+              --health-cmd "pg_isready -U testing"
+              --health-interval 10s
+              --health-timeout 5s
+              --health-retries 10
+            extensions: pdo_pgsql
+
+    name: ${{ matrix.engine }} - P8.4 - L13.* - DB-sensitive
+
+    services:
+      database:
+        image: ${{ matrix.image }}
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        env:
+          MYSQL_ROOT_PASSWORD: testing
+          MYSQL_DATABASE: testing
+          POSTGRES_USER: testing
+          POSTGRES_PASSWORD: testing
+          POSTGRES_DB: testing
+        options: ${{ matrix.options }}
+
+    env:
+      DB_CONNECTION: ${{ matrix.engine }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ matrix.port }}
+      DB_DATABASE: testing
+      DB_USERNAME: ${{ matrix.username }}
+      DB_PASSWORD: testing
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.composer/cache/files
+          key: composer-db-${{ matrix.engine }}-8.4-13-${{ hashFiles('composer.json') }}
+          restore-keys: |
+            composer-db-${{ matrix.engine }}-8.4-13-
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: 8.4
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, ${{ matrix.extensions }}, bcmath, intl, fileinfo
+          coverage: none
+
+      - name: Install dependencies
+        run: |
+          composer require "laravel/framework:13.*" "orchestra/testbench:11.*" --no-interaction --no-update
+          composer update --prefer-stable --prefer-dist --no-interaction
+
+      - name: Execute DB-sensitive tests on ${{ matrix.engine }}
+        run: vendor/bin/pest --ci --group=db-sensitive --group=concurrency

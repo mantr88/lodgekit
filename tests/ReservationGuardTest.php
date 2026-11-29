@@ -15,6 +15,10 @@ use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 
+// DB-sensitive: transactions, row locks and unique-index races are proven on
+// SQLite, MySQL and Postgres in CI (ADR-0003).
+pest()->group('db-sensitive');
+
 beforeEach(function () {
     Lodgekit::createProperty([
         'name' => 'Villa Rosa',

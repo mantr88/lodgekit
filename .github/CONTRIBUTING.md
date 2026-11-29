@@ -52,4 +52,36 @@ If the project maintainer has any additional requirements, you will find them li
 
 - **Send coherent history** - Make sure each individual commit in your pull request is meaningful. If you had to make multiple intermediate commits while developing, please [squash them](https://www.git-scm.com/book/en/v2/Git-Tools-Rewriting-History#Changing-Multiple-Commit-Messages) before submitting.
 
+## Running the tests against MySQL and Postgres
+
+By default `composer test` runs on in-memory SQLite. The overbooking guard (ADR-0003) must hold on every engine buyers use, so tests that depend on the database engine are tagged with the Pest group `db-sensitive` (or `concurrency` for tests that use several processes), and CI runs these groups on MySQL and Postgres as well. The rest of the suite stays on SQLite.
+
+Pick the engine with `DB_CONNECTION` (`mysql` or `pgsql`); host and credentials come from the `DB_*` variables. Start a throwaway server and run the groups:
+
+```bash
+# MySQL
+docker run -d --name lodgekit-mysql -p 3306:3306 \
+  -e MYSQL_ROOT_PASSWORD=testing -e MYSQL_DATABASE=testing mysql:8.4
+
+DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3306 \
+DB_DATABASE=testing DB_USERNAME=root DB_PASSWORD=testing \
+  vendor/bin/pest --group=db-sensitive --group=concurrency
+
+# Postgres
+docker run -d --name lodgekit-pgsql -p 5432:5432 \
+  -e POSTGRES_USER=testing -e POSTGRES_PASSWORD=testing -e POSTGRES_DB=testing postgres:17
+
+DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 \
+DB_DATABASE=testing DB_USERNAME=testing DB_PASSWORD=testing \
+  vendor/bin/pest --group=db-sensitive --group=concurrency
+```
+
+The PHP extensions `pdo_mysql` and `pdo_pgsql` must be installed. Drop `--group=...` to run the whole suite on that engine. Remove the containers afterwards with `docker rm -f lodgekit-mysql lodgekit-pgsql`.
+
+When you add a test whose result depends on the engine (unique indexes, transactions, locking, deadlocks, concurrent writers), tag it:
+
+```php
+pest()->group('db-sensitive'); // or 'concurrency', at the top of the file
+```
+
 **Happy coding**!
