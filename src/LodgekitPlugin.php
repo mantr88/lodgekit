@@ -6,6 +6,7 @@ use Closure;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Filament\Resources\ResourceConfiguration;
+use Filament\Widgets\Widget;
 use Lodgekit\Enums\DailyOperationsView;
 use Lodgekit\Filament\Pages\PropertySettings;
 use Lodgekit\Filament\Resources\DailyOperationsResource;
@@ -13,11 +14,14 @@ use Lodgekit\Filament\Resources\GuestResource;
 use Lodgekit\Filament\Resources\ReservationResource;
 use Lodgekit\Filament\Resources\RoomTypeResource;
 use Lodgekit\Filament\Resources\UnitResource;
+use Lodgekit\Filament\Widgets\TodayStatsWidget;
 use UnitEnum;
 
 class LodgekitPlugin implements Plugin
 {
     protected string | UnitEnum | null $navigationGroup = null;
+
+    protected bool $dashboardWidgets = true;
 
     /**
      * @var array<string, bool>
@@ -46,7 +50,8 @@ class LodgekitPlugin implements Plugin
                 GuestResource::class,
                 ReservationResource::class,
                 ...$this->dailyOperationsConfigurations(),
-            ]);
+            ])
+            ->widgets($this->dashboardWidgetClasses());
     }
 
     public function boot(Panel $panel): void
@@ -114,6 +119,21 @@ class LodgekitPlugin implements Plugin
         return $this->dailyOperationsLabel(DailyOperationsView::Departures, $label);
     }
 
+    /**
+     * Shows or hides the dashboard widgets (they are shown by default).
+     */
+    public function dashboardWidgets(bool $enabled = true): static
+    {
+        $this->dashboardWidgets = $enabled;
+
+        return $this;
+    }
+
+    public function isDashboardWidgetsEnabled(): bool
+    {
+        return $this->dashboardWidgets;
+    }
+
     public function isDailyOperationsViewEnabled(DailyOperationsView $view): bool
     {
         return $this->dailyOperationsViews[$view->value] ?? true;
@@ -164,6 +184,14 @@ class LodgekitPlugin implements Plugin
         }
 
         return $this;
+    }
+
+    /**
+     * @return list<class-string<Widget>>
+     */
+    protected function dashboardWidgetClasses(): array
+    {
+        return $this->dashboardWidgets ? [TodayStatsWidget::class] : [];
     }
 
     /**

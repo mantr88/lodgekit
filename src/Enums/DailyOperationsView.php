@@ -6,6 +6,7 @@ namespace Lodgekit\Enums;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Lodgekit\ModelMap;
 use Lodgekit\Models\Reservation;
 
 /**
@@ -50,6 +51,17 @@ enum DailyOperationsView: string
                 ->where('status', ReservationStatus::CheckedIn->value)
                 ->whereDate('departure_date', '<=', $today->toDateString()),
         };
+    }
+
+    /**
+     * How many reservations the view lists, by the same scope as the view itself, so the dashboard and the view agree.
+     */
+    public function count(CarbonImmutable $today): int
+    {
+        /** @var class-string<Reservation> $model */
+        $model = ModelMap::resolve('reservation');
+
+        return $this->scope($model::query(), $today)->count();
     }
 
     /**

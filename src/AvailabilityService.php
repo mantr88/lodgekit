@@ -14,6 +14,7 @@ use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
+use Lodgekit\Support\Occupancy;
 
 /**
  * Public PHP API: AvailabilityService (GLOSSARY.md, ADR-0001, ADR-0003).
@@ -93,6 +94,31 @@ class AvailabilityService
             ->where('is_withdrawn', false)
             ->whereNotIn('id', $occupiedUnitIds)
             ->get();
+    }
+
+    /**
+     * Occupancy of a night (GLOSSARY.md): of the units not withdrawn, how many are occupied by a reservation.
+     * A withdrawn unit that still holds a reservation counts as neither.
+     *
+     * @throws PropertyNotConfigured
+     */
+    public function occupancy(DateTimeInterface | string $night): Occupancy
+    {
+        /** @var class-string<Unit> $unitClass */
+        $unitClass = ModelMap::resolve('unit');
+        /** @var class-string<ReservationNight> $nightModel */
+        $nightModel = ModelMap::resolve('reservation_night');
+
+        $date = $this->parseDate($night, Lodgekit::property()->timezone)->toDateString();
+
+        $sellable = $unitClass::query()->where('is_withdrawn', false);
+
+        return new Occupancy(
+            occupied: (clone $sellable)
+                ->whereIn('id', $nightModel::query()->where('night', $date)->select('unit_id'))
+                ->count(),
+            sellable: $sellable->count(),
+        );
     }
 
     /**
