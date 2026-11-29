@@ -1,5 +1,6 @@
 <?php
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Support\Facades\Validator;
 use Lodgekit\Enums\ReservationActionType;
@@ -128,6 +129,8 @@ it('records an action on the reservation given with for(), in any order of calls
 });
 
 it('puts a stay that already happened in the past, in the property time zone', function () {
+    // 2026-06-10 01:30 in Kyiv is still 2026-06-09 in UTC
+    $this->travelTo(CarbonImmutable::parse('2026-06-10 01:30:00', 'Europe/Kyiv'));
     createTestProperty();
     $today = Lodgekit::property()->today();
 
@@ -135,9 +138,10 @@ it('puts a stay that already happened in the past, in the property time zone', f
     $checkedOut = Reservation::factory()->status(ReservationStatus::CheckedOut)->create();
     $noShow = Reservation::factory()->status(ReservationStatus::NoShow)->create();
 
-    expect($inHouse->arrival_date->toDateString())->toBe($today->toDateString())
+    expect($today->toDateString())->toBe('2026-06-10')
+        ->and($inHouse->arrival_date->toDateString())->toBe('2026-06-10')
         ->and($inHouse->departure_date->gt($today))->toBeTrue()
-        ->and($checkedOut->departure_date->toDateString())->toBe($today->toDateString())
+        ->and($checkedOut->departure_date->toDateString())->toBe('2026-06-10')
         ->and($checkedOut->arrival_date->lt($today))->toBeTrue()
         ->and($noShow->arrival_date->lt($today))->toBeTrue();
 });
