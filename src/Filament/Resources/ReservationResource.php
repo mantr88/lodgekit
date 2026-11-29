@@ -29,6 +29,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
@@ -95,15 +96,19 @@ class ReservationResource extends Resource
 
     /**
      * Reservations are never deleted, only cancelled (GLOSSARY.md), whatever the host policy says.
+     *
+     * Overrides the responses, not `canDelete()` and `canDeleteAny()`: Filament's actions ask for the response, and
+     * Filament routes only `canCreate()`, `canEdit()` and `canView()` overrides back into it. The `can*()` methods
+     * derive from the response.
      */
-    public static function canDelete(Model $record): bool
+    public static function getDeleteAuthorizationResponse(Model $record): Response
     {
-        return false;
+        return Response::deny();
     }
 
-    public static function canDeleteAny(): bool
+    public static function getDeleteAnyAuthorizationResponse(): Response
     {
-        return false;
+        return Response::deny();
     }
 
     public static function form(Schema $schema): Schema

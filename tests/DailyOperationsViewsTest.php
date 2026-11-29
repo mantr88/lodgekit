@@ -1,6 +1,8 @@
 <?php
 
 use Carbon\CarbonImmutable;
+use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Support\Facades\Gate;
@@ -14,6 +16,7 @@ use Lodgekit\Filament\Resources\ReservationResource;
 use Lodgekit\LodgekitPlugin;
 use Lodgekit\Models\Property;
 use Lodgekit\Models\Reservation;
+use Lodgekit\Tests\Support\AllowAllPolicy;
 use Lodgekit\Tests\Support\ReadOnlyReservationPolicy;
 use Lodgekit\Tests\Support\TestUser;
 
@@ -43,6 +46,19 @@ function dailyStay(ReservationStatus $status, string $arrival, string $departure
         'departure_date' => $departure,
     ]);
 }
+
+// Authorization
+
+it('denies Filament create and delete actions in every view even when the host policy allows them', function (DailyOperationsView $view) {
+    Gate::policy(Reservation::class, AllowAllPolicy::class);
+
+    $page = dailyView($view)->instance();
+
+    expect(DailyOperationsResource::getCreateAuthorizationResponse()->denied())->toBeTrue()
+        ->and(DailyOperationsResource::getDeleteAnyAuthorizationResponse()->denied())->toBeTrue()
+        ->and($page->getDefaultActionAuthorizationResponse(CreateAction::make())?->denied())->toBeTrue()
+        ->and($page->getDefaultActionAuthorizationResponse(DeleteBulkAction::make())?->denied())->toBeTrue();
+})->with(DailyOperationsView::cases());
 
 // Registration
 

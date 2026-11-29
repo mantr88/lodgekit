@@ -13,6 +13,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Lodgekit\Enums\DailyOperationsView;
 use Lodgekit\Enums\ReservationStatus;
@@ -103,15 +104,18 @@ class DailyOperationsResource extends Resource
 
     /**
      * The views list reservations; creating and deleting them is for the reservations resource.
+     *
+     * Overrides the responses, not `canCreate()` and `canDeleteAny()`: Filament's actions ask for the response, and
+     * the `can*()` methods derive from it.
      */
-    public static function canCreate(): bool
+    public static function getCreateAuthorizationResponse(): Response
     {
-        return false;
+        return Response::deny();
     }
 
-    public static function canDeleteAny(): bool
+    public static function getDeleteAnyAuthorizationResponse(): Response
     {
-        return false;
+        return Response::deny();
     }
 
     /**

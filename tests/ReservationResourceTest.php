@@ -1,9 +1,12 @@
 <?php
 
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Lodgekit\AvailabilityService;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Filament\Pages\PropertySettings;
@@ -28,6 +31,7 @@ use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 use Lodgekit\Support\Money;
+use Lodgekit\Tests\Support\AllowAllPolicy;
 use Lodgekit\Tests\Support\TestUser;
 
 use function Pest\Livewire\livewire;
@@ -518,10 +522,20 @@ it('filters by the dates of the stay', function () {
 it('has no delete action anywhere, whatever the host policy allows', function () {
     createTestProperty();
 
+    Gate::policy(Reservation::class, AllowAllPolicy::class);
+
     $reservation = Reservation::factory()->create();
 
     expect(ReservationResource::canDelete($reservation))->toBeFalse()
-        ->and(ReservationResource::canDeleteAny())->toBeFalse();
+        ->and(ReservationResource::canDeleteAny())->toBeFalse()
+        ->and(ReservationResource::getDeleteAuthorizationResponse($reservation)->denied())->toBeTrue()
+        ->and(ReservationResource::getDeleteAnyAuthorizationResponse()->denied())->toBeTrue();
+
+    // What Filament's own delete actions ask, as a host that adds one would hit it.
+    $page = livewire(ListReservations::class)->instance();
+
+    expect($page->getDefaultActionAuthorizationResponse(DeleteAction::make()->record($reservation))?->denied())->toBeTrue()
+        ->and($page->getDefaultActionAuthorizationResponse(DeleteBulkAction::make())?->denied())->toBeTrue();
 
     livewire(ListReservations::class)
         ->assertTableActionDoesNotExist('delete', record: $reservation)
