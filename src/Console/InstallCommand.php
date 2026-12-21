@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lodgekit\Console;
 
 use Illuminate\Support\Facades\Schema;
+use Override;
 use Spatie\LaravelPackageTools\Commands\InstallCommand as BaseInstallCommand;
 use Throwable;
 
@@ -54,7 +55,11 @@ final class InstallCommand extends BaseInstallCommand
 
     /**
      * Publishes as Spatie's command does, then says which files are new and which were already there.
+     *
+     * Spatie's command calls this hook from laravel-package-tools 1.92.1 on, hence the version floor in
+     * composer.json; `#[Override]` turns a missing parent method into an error instead of a silent no-op.
      */
+    #[Override]
     protected function processPublishes(): static
     {
         $before = $this->existingFiles();
