@@ -3,7 +3,6 @@
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Lodgekit\Tests\Support\OrderedMigrations;
 
 use function Pest\Laravel\artisan;
 
@@ -31,7 +30,7 @@ afterEach(function () {
  */
 function install(): array
 {
-    $exitCode = Artisan::call('lodgekit:install');
+    $exitCode = Artisan::call('lodgekit:install', ['--no-interaction' => true]);
 
     return [$exitCode, Artisan::output()];
 }
@@ -83,7 +82,7 @@ it('does not treat its own published migrations as a conflict on a repeated inst
         ->assertSuccessful();
 
     // The host runs the migrations it published: the Lodgekit tables now exist.
-    Artisan::call('migrate:fresh', ['--path' => OrderedMigrations::path(), '--realpath' => true]);
+    Artisan::call('migrate:fresh', ['--path' => database_path('migrations'), '--realpath' => true]);
 
     $migrations = glob(database_path('migrations/*.php'));
     file_put_contents(config_path('lodgekit.php'), file_get_contents(config_path('lodgekit.php')) . "\n// edited by the host\n");
@@ -109,6 +108,71 @@ it('still publishes when the database cannot be reached yet, and says it could n
         ->expectsConfirmation('Would you like to run the migrations now?', 'no')
         ->expectsConfirmation('Would you like to star our repo on GitHub?', 'no')
         ->assertSuccessful();
+
+    expect(glob(database_path('migrations/*.php')))->toHaveCount(7);
+});
+
+it('refuses a repeated install when Lodgekit\'s migration is published but has not run and the host already has that table', function () {
+    artisan('lodgekit:install')
+        ->expectsConfirmation('Would you like to run the migrations now?', 'no')
+        ->expectsConfirmation('Would you like to star our repo on GitHub?', 'no')
+        ->assertSuccessful();
+
+    // A table of the host's own, made by hand or restored from a dump, now sits where Lodgekit's will go.
+    Schema::create('guests', function ($table) {
+        $table->id();
+    });
+
+    [$exitCode, $output] = install();
+
+    expect($exitCode)->not->toBe(0)
+        ->and($output)->toContain('guests')->toContain('has not run');
+});
+
+it('refuses when a host migration with a different file name has already created one of the tables', function () {
+    file_put_contents(database_path('migrations/2026_01_01_000000_create_guest_registry_table.php'), <<<'PHP'
+        <?php
+
+        use Illuminate\Database\Migrations\Migration;
+        use Illuminate\Support\Facades\Schema;
+
+        return new class extends Migration
+        {
+            public function up(): void
+            {
+                Schema::create('guests', fn ($table) => $table->id());
+            }
+        };
+        PHP);
+    Artisan::call('migrate', ['--path' => database_path('migrations'), '--realpath' => true]);
+
+    [$exitCode, $output] = install();
+
+    expect($exitCode)->not->toBe(0)
+        ->and($output)->toContain('guests')->toContain('already exists in the database')
+        ->and(file_exists(config_path('lodgekit.php')))->toBeFalse();
+});
+
+it('does not take a host migration for Lodgekit\'s because it mentions the package name, and explains how to mark an old Lodgekit file', function () {
+    file_put_contents(
+        database_path('migrations/2026_01_01_000000_create_guests_table.php'),
+        "<?php\n// copied from the notes on mantr88/lodgekit\n",
+    );
+
+    [$exitCode, $output] = install();
+
+    expect($exitCode)->not->toBe(0)
+        ->and($output)->toContain('2026_01_01_000000_create_guests_table.php')
+        ->and($output)->toContain('// Published by mantr88/lodgekit.');
+});
+
+it('does not treat its own published migrations as a conflict on a repeated install before they have run', function () {
+    foreach ([1, 2] as $run) {
+        artisan('lodgekit:install')
+            ->expectsConfirmation('Would you like to run the migrations now?', 'no')
+            ->expectsConfirmation('Would you like to star our repo on GitHub?', 'no')
+            ->assertSuccessful();
+    }
 
     expect(glob(database_path('migrations/*.php')))->toHaveCount(7);
 });

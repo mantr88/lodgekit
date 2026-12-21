@@ -50,6 +50,7 @@ php artisan migrate
 
 - `lodgekit:install` checks this before it publishes anything. If a table with one of these names already exists, or your `database/migrations` holds a file ending in the same `create_<table>_table.php`, the command stops, names the tables and publishes nothing. Rename or drop the table (or the migration file), then run it again.
 - It lists what it published and what it skipped because the file was already there. A repeated run never duplicates migrations and never overwrites your edited `config/lodgekit.php`.
+- A migration counts as Lodgekit's when it carries the line `// Published by mantr88/lodgekit.` under `<?php`. If you published Lodgekit's migrations before that line existed, add it to each of them (or delete them and run the install again); until then the install reports them as a clash.
 - The check lives in the install command only. If you publish and migrate by hand (the three commands above), you must make sure the names are free yourself: a clash then shows up as `table "guests" already exists` in the middle of `migrate`, or as a missing column at runtime when your own migration of the same file name was kept instead of Lodgekit's.
 
 ## Registering the plugin

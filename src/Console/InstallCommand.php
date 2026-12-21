@@ -23,10 +23,11 @@ use Throwable;
 final class InstallCommand extends BaseInstallCommand
 {
     /**
-     * Marks a migration file as Lodgekit's own: it is in every package migration, so a published copy can be
-     * told from a host file that merely has the same name.
+     * The line that marks a migration file as Lodgekit's own. It sits under `<?php` in every package migration,
+     * so a published copy can be told from a host file that merely has the same name. The whole line must match:
+     * a host file that only mentions the package does not count.
      */
-    public const string MIGRATION_MARKER = 'mantr88/lodgekit';
+    public const string MIGRATION_MARKER = '// Published by mantr88/lodgekit.';
 
     public function handle(): int
     {
@@ -74,36 +75,82 @@ final class InstallCommand extends BaseInstallCommand
     /**
      * Tables Lodgekit would create that the app already has, with the reason for each.
      *
-     * A table is not a conflict when the app holds Lodgekit's own published migration for it (a repeated install).
+     * A table is not a conflict when the app holds Lodgekit's own published migration for it and that migration
+     * has run (a repeated install, or a host that migrated what it published).
      *
      * @return array<string, string>
      */
     private function conflicts(): array
     {
         $conflicts = [];
-        $databaseReachable = true;
+        $needsDatabaseCheck = [];
 
-        foreach ($this->tables() as $name => $table) {
-            $files = $this->migrationFiles($name);
+        foreach ($this->tables() as $migrationName => $table) {
+            $files = $this->migrationFiles($migrationName);
             $foreign = array_values(array_filter($files, fn (string $file): bool => ! $this->isLodgekitMigration($file)));
 
             if ($foreign !== []) {
-                $conflicts[$table] = "the migration {$this->label($foreign[0])} has the same name as Lodgekit's and would stop it from being published";
-            } elseif ($files === [] && $databaseReachable) {
-                try {
-                    if (Schema::hasTable($table)) {
-                        $conflicts[$table] = 'the table already exists in the database';
-                    }
-                } catch (Throwable $exception) {
-                    // A fresh app may have no database yet: the check is advisory, publishing must still work.
-                    $databaseReachable = false;
-
-                    $this->components->warn('Could not check the database for existing tables (' . $exception::class . '). Make sure Lodgekit\'s table names are free before you migrate.');
-                }
+                $conflicts[$table] = "the migration {$this->label($foreign[0])} has the same name as Lodgekit's, so Lodgekit's would not be published. "
+                    . 'If that file is a Lodgekit migration published by an earlier version, add the line `' . self::MIGRATION_MARKER . '` under `<?php` and run the command again';
+            } else {
+                $needsDatabaseCheck[$table] = $files;
             }
         }
 
+        return $conflicts + $this->databaseConflicts($needsDatabaseCheck);
+    }
+
+    /**
+     * Of the tables that raised no file conflict, those that already exist in the database without Lodgekit's
+     * own migration having created them.
+     *
+     * The check is advisory: a fresh app may have no database yet, and the install must still publish then.
+     *
+     * @param  array<string, array<int, string>>  $filesByTable  Lodgekit's published migration files for each table
+     * @return array<string, string>
+     */
+    private function databaseConflicts(array $filesByTable): array
+    {
+        $conflicts = [];
+
+        try {
+            $ran = $this->ranMigrations();
+
+            foreach ($filesByTable as $table => $files) {
+                if (! Schema::hasTable($table)) {
+                    continue;
+                }
+
+                if ($files === []) {
+                    $conflicts[$table] = 'the table already exists in the database';
+                } elseif (! $this->hasRun($files, $ran)) {
+                    $conflicts[$table] = 'the table already exists in the database and Lodgekit\'s migration for it has not run, so `migrate` would fail';
+                }
+            }
+        } catch (Throwable $exception) {
+            $this->components->warn('Could not check the database for existing tables (' . $exception::class . '). Make sure Lodgekit\'s table names are free before you migrate.');
+        }
+
         return $conflicts;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function ranMigrations(): array
+    {
+        $repository = $this->laravel->make('migration.repository');
+
+        return $repository->repositoryExists() ? $repository->getRan() : [];
+    }
+
+    /**
+     * @param  array<int, string>  $files
+     * @param  array<int, string>  $ran
+     */
+    private function hasRun(array $files, array $ran): bool
+    {
+        return array_filter($files, fn (string $file): bool => in_array(basename($file, '.php'), $ran, true)) !== [];
     }
 
     /**
@@ -123,21 +170,21 @@ final class InstallCommand extends BaseInstallCommand
     }
 
     /**
-     * Migration files in the app that end in `<name>.php`: the files Spatie's publisher would treat as the
-     * published copy of that migration.
+     * Migration files in the app that end in `<migrationName>.php`: the files Spatie's publisher would treat as
+     * the published copy of that migration.
      *
      * @return array<int, string>
      */
-    private function migrationFiles(string $name): array
+    private function migrationFiles(string $migrationName): array
     {
         $files = glob(database_path('migrations/*.php')) ?: [];
 
-        return array_values(array_filter($files, fn (string $file): bool => str_ends_with(basename($file), $name . '.php')));
+        return array_values(array_filter($files, fn (string $file): bool => str_ends_with(basename($file), $migrationName . '.php')));
     }
 
     private function isLodgekitMigration(string $file): bool
     {
-        return str_contains((string) file_get_contents($file), self::MIGRATION_MARKER);
+        return in_array(self::MIGRATION_MARKER, file($file, FILE_IGNORE_NEW_LINES) ?: [], true);
     }
 
     /**
@@ -150,8 +197,8 @@ final class InstallCommand extends BaseInstallCommand
         $config = config_path($this->package->shortName() . '.php');
         $files = file_exists($config) ? [$config] : [];
 
-        foreach (array_keys($this->tables()) as $name) {
-            array_push($files, ...$this->migrationFiles($name));
+        foreach (array_keys($this->tables()) as $migrationName) {
+            array_push($files, ...$this->migrationFiles($migrationName));
         }
 
         return $files;
