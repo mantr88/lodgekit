@@ -11,10 +11,16 @@ beforeEach(function () {
     // Let the lazy database refresh of the shared test database run first, then leave that database alone:
     // these tests create and drop tables, which a rollback would not undo.
     DB::select('select 1');
+    $this->originalConnection = DB::getDefaultConnection();
 
     // The host is a separate, empty in-memory database: none of the Lodgekit tables exist yet.
     config(['database.connections.host' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]]);
     DB::setDefaultConnection('host');
+});
+
+afterEach(function () {
+    // The test case's teardown rolls back on the default connection: give it the shared one again.
+    DB::setDefaultConnection($this->originalConnection);
 });
 
 /**
@@ -91,4 +97,18 @@ it('does not treat its own published migrations as a conflict on a repeated inst
 
     expect(glob(database_path('migrations/*.php')))->toBe($migrations)
         ->and(file_get_contents(config_path('lodgekit.php')))->toContain('// edited by the host');
+});
+
+it('still publishes when the database cannot be reached yet, and says it could not check the tables', function () {
+    config(['database.connections.host' => ['driver' => 'sqlite', 'database' => '/nonexistent/host.sqlite', 'prefix' => '']]);
+    DB::purge('host');
+
+    artisan('lodgekit:install')
+        ->expectsOutputToContain('Could not check the database for existing tables')
+        ->expectsOutputToContain('Published config/lodgekit.php')
+        ->expectsConfirmation('Would you like to run the migrations now?', 'no')
+        ->expectsConfirmation('Would you like to star our repo on GitHub?', 'no')
+        ->assertSuccessful();
+
+    expect(glob(database_path('migrations/*.php')))->toHaveCount(7);
 });

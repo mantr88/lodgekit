@@ -6,6 +6,7 @@ namespace Lodgekit\Console;
 
 use Illuminate\Support\Facades\Schema;
 use Spatie\LaravelPackageTools\Commands\InstallCommand as BaseInstallCommand;
+use Throwable;
 
 /**
  * `lodgekit:install`: publishes the config and the migrations, and offers to run them.
@@ -80,6 +81,7 @@ final class InstallCommand extends BaseInstallCommand
     private function conflicts(): array
     {
         $conflicts = [];
+        $databaseReachable = true;
 
         foreach ($this->tables() as $name => $table) {
             $files = $this->migrationFiles($name);
@@ -87,8 +89,17 @@ final class InstallCommand extends BaseInstallCommand
 
             if ($foreign !== []) {
                 $conflicts[$table] = "the migration {$this->label($foreign[0])} has the same name as Lodgekit's and would stop it from being published";
-            } elseif ($files === [] && Schema::hasTable($table)) {
-                $conflicts[$table] = 'the table already exists in the database';
+            } elseif ($files === [] && $databaseReachable) {
+                try {
+                    if (Schema::hasTable($table)) {
+                        $conflicts[$table] = 'the table already exists in the database';
+                    }
+                } catch (Throwable $exception) {
+                    // A fresh app may have no database yet: the check is advisory, publishing must still work.
+                    $databaseReachable = false;
+
+                    $this->components->warn('Could not check the database for existing tables (' . $exception::class . '). Make sure Lodgekit\'s table names are free before you migrate.');
+                }
             }
         }
 
