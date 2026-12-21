@@ -14,6 +14,7 @@ use Filament\Support\SupportServiceProvider;
 use Filament\Tables\TablesServiceProvider;
 use Filament\Widgets\WidgetsServiceProvider;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\LivewireServiceProvider;
 use Lodgekit\LodgekitServiceProvider;
@@ -29,6 +30,12 @@ class TestCase extends Orchestra
 {
     use LazilyRefreshDatabase;
     use WithWorkbench;
+
+    /**
+     * A throwaway host app directory with its own config and database paths, so that publishing
+     * (`lodgekit:install`) writes where the test owns the files.
+     */
+    protected string $hostPath;
 
     protected function setUp(): void
     {
@@ -71,6 +78,23 @@ class TestCase extends Orchestra
         $app['config']->set('database.default', env('DB_CONNECTION') ?: 'testing');
         $app['config']->set('database.connections.testing.foreign_key_constraints', true);
         $app['config']->set('app.key', 'base64:' . base64_encode(str_repeat('k', 32)));
+
+        // Set before the service provider boots: it registers the publish destinations then.
+        $this->hostPath = sys_get_temp_dir() . '/lodgekit_host_' . bin2hex(random_bytes(6));
+
+        $files = new Filesystem;
+        $files->ensureDirectoryExists($this->hostPath . '/config');
+        $files->ensureDirectoryExists($this->hostPath . '/database/migrations');
+
+        $app->useConfigPath($this->hostPath . '/config');
+        $app->useDatabasePath($this->hostPath . '/database');
+    }
+
+    protected function tearDown(): void
+    {
+        (new Filesystem)->deleteDirectory($this->hostPath);
+
+        parent::tearDown();
     }
 
     protected function defineDatabaseMigrations(): void

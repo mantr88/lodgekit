@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Lodgekit;
 
 use Lodgekit\Console\DemoDataCommand;
-use Spatie\LaravelPackageTools\Commands\InstallCommand;
+use Lodgekit\Console\InstallCommand;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -22,14 +22,14 @@ class LodgekitServiceProvider extends PackageServiceProvider
             ->hasTranslations()
             ->hasViews(static::$viewNamespace)
             ->hasMigrations($this->getMigrations())
-            ->hasCommand(DemoDataCommand::class)
-            ->hasInstallCommand(function (InstallCommand $command): void {
-                $command
-                    ->publishConfigFile()
-                    ->publishMigrations()
-                    ->askToRunMigrations()
-                    ->askToStarRepoOnGitHub('mantr88/lodgekit');
-            });
+            ->hasCommand(DemoDataCommand::class);
+
+        // Spatie's hasInstallCommand() always builds its own class, so the command is registered here instead.
+        $package->consoleCommands[] = (new InstallCommand($package))
+            ->publishConfigFile()
+            ->publishMigrations()
+            ->askToRunMigrations()
+            ->askToStarRepoOnGitHub('mantr88/lodgekit');
     }
 
     public function packageRegistered(): void

@@ -46,6 +46,12 @@ php artisan vendor:publish --tag=lodgekit-migrations
 php artisan migrate
 ```
 
+**Table names must be free.** Lodgekit creates seven tables, without a prefix: `properties`, `room_types`, `units`, `guests`, `reservations`, `reservation_nights` and `reservation_actions`. `guests` and `reservations` are common names, so check your app first.
+
+- `lodgekit:install` checks this before it publishes anything. If a table with one of these names already exists, or your `database/migrations` holds a file ending in the same `create_<table>_table.php`, the command stops, names the tables and publishes nothing. Rename or drop the table (or the migration file), then run it again.
+- It lists what it published and what it skipped because the file was already there. A repeated run never duplicates migrations and never overwrites your edited `config/lodgekit.php`.
+- The check lives in the install command only. If you publish and migrate by hand (the three commands above), you must make sure the names are free yourself: a clash then shows up as `table "guests" already exists` in the middle of `migrate`, or as a missing column at runtime when your own migration of the same file name was kept instead of Lodgekit's.
+
 ## Registering the plugin
 
 Register the plugin in your panel provider:
