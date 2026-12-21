@@ -281,6 +281,7 @@ class ReservationResource extends Resource
                 Section::make(__('lodgekit::reservation.sections.history'))
                     ->schema([
                         RepeatableEntry::make('actions')
+                            ->label(__('lodgekit::reservation.sections.history'))
                             ->hiddenLabel()
                             ->placeholder(__('lodgekit::reservation.history.empty'))
                             ->schema([

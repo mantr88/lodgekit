@@ -82,6 +82,15 @@ it('shows the action history on the reservation page, in the property time zone'
         ->assertSee(CarbonImmutable::parse('2026-06-10 09:00:00', 'Europe/Kyiv')->isoFormat('L LT'));
 });
 
+it('names the action history for screen readers in the panel language', function () {
+    app()->setLocale('uk');
+    $reservation = reservationIn(ReservationStatus::Confirmed);
+    Lodgekit::performReservationAction($reservation, ReservationActionType::Cancel, $this->staff);
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->assertDontSee('Actions');
+});
+
 it('shows a deleted staff user as such in the action history', function () {
     $reservation = reservationIn(ReservationStatus::Confirmed);
     Lodgekit::performReservationAction($reservation, ReservationActionType::Cancel, $this->staff);
