@@ -55,6 +55,11 @@ use UnitEnum;
 
 class ReservationResource extends Resource
 {
+    /**
+     * Prefixes the name of every reservation action, so that no name clashes with Filament's own (such as the modal's cancel).
+     */
+    public const string ACTION_NAME_PREFIX = 'reservation_';
+
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
     protected static string | array $routeMiddleware = [
@@ -376,8 +381,7 @@ class ReservationResource extends Resource
 
     protected static function reservationAction(ReservationActionType $type): Action
     {
-        // Prefixed so that no name clashes with Filament's own (such as the modal's cancel)
-        return Action::make('reservation_' . $type->value)
+        return Action::make(static::ACTION_NAME_PREFIX . $type->value)
             ->label(__('lodgekit::reservation.actions.' . $type->value))
             ->icon(match ($type) {
                 ReservationActionType::Confirm => Heroicon::OutlinedCheckCircle,

@@ -6,6 +6,7 @@ namespace Lodgekit\Filament\Concerns;
 
 use Filament\Notifications\Notification;
 use Filament\Support\Components\Attributes\Exposed;
+use Lodgekit\Filament\Resources\ReservationResource;
 
 /**
  * For pages and tables that show the reservation actions.
@@ -24,7 +25,7 @@ trait ExplainsStaleReservationActions
     {
         $result = parent::mountAction($name, $arguments, $context);
 
-        if (str_starts_with($name, 'reservation_') && $this->mountedActions === []) {
+        if (str_starts_with($name, ReservationResource::ACTION_NAME_PREFIX) && $this->mountedActions === []) {
             Notification::make()
                 ->warning()
                 ->title(__('lodgekit::reservation.action_stale'))
