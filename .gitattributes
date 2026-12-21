@@ -7,8 +7,9 @@
 /.gitignore             export-ignore
 /.idea                  export-ignore
 /AGENTS.md              export-ignore
-/CLAUDE.md
+/CLAUDE.md              export-ignore
 /GLOSSARY.md            export-ignore
+/GLOSSARY.uk.md         export-ignore
 /.editorconfig          export-ignore
 /.vscode                export-ignore
 /art                    export-ignore
@@ -22,3 +23,6 @@
 /rector.php             export-ignore
 /testbench.yaml         export-ignore
 /UPGRADING.md           export-ignore
+/.scratch               export-ignore
+/.factory               export-ignore
+/build                  export-ignore

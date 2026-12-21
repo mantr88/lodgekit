@@ -6,8 +6,6 @@
 
 A booking engine for small lodging properties (guest houses, mini-hotels) as a Filament panel plugin: room types, units, guests, reservations with check-in and check-out, and a guarantee against double-booking a unit.
 
-> **Status:** under development, not ready for use.
-
 ![The dashboard with today's arrivals, departures, in-house guests and occupancy](docs/images/dashboard.png)
 
 - [Requirements](#requirements)
@@ -26,9 +24,9 @@ A booking engine for small lodging properties (guest houses, mini-hotels) as a F
 
 ## Requirements
 
-- PHP 8.3+
+- PHP 8.3+ with the `intl` extension
 - Laravel 12 or 13
-- Filament 5
+- Filament 5.12.1+
 - A database with unique indexes and transactions: SQLite, MySQL or Postgres. The overbooking guard is tested on all three.
 
 ## Installation

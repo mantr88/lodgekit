@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   update:
+    # The v0.1.0 notes were written into CHANGELOG.md by hand before the tag.
+    if: github.event.release.tag_name != 'v0.1.0'
     runs-on: ubuntu-latest
 
     steps:
