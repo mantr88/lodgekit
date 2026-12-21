@@ -13,6 +13,12 @@ return [
         'check_in_hour' => 'Check-in hour',
         'check_out_hour' => 'Check-out hour',
     ],
+    'placeholders' => [
+        'timezone' => "Choose the property's time zone",
+    ],
+    'helpers' => [
+        'timezone' => 'Sets what “today” means for arrivals, departures, overdue and no-show, and for the dashboard. Pick the time zone where the property is located.',
+    ],
     'actions' => [
         'save' => 'Save',
     ],

@@ -217,7 +217,7 @@ try {
         'departure_date' => '2027-07-14',
         'adults' => 2,
         'children' => 1,
-        'nightly_rate' => 15000,           // необов'язково: за замовчуванням — базова ціна типу номера
+        'nightly_rate' => 15000,           // необов'язково, ціле число в мінімальних одиницях (150,00); за замовчуванням — базова ціна типу номера
         'status' => ReservationStatus::Pending,   // необов'язково: Pending або Confirmed (за замовчуванням)
     ], createdBy: $user);                  // необов'язково
 } catch (UnitNotAvailable $e) {
@@ -233,6 +233,8 @@ Lodgekit::findReservation('b4m-r7s');   // шукає за Референсом,
 // Змінити гостя, номер, дати, кількість осіб або нічний тариф через той самий захист
 Lodgekit::updateReservation($reservation, ['departure_date' => '2027-07-15']);
 ```
+
+`nightly_rate` — ціле число в мінімальних одиницях; десяткове значення на кшталт `'1234.56'` відхиляється помилкою валідації, а не округлюється вниз.
 
 Референс і статус ніколи не змінюються в `updateReservation()`. Статуси змінюються лише через дії:
 
@@ -357,6 +359,9 @@ class RoomTypePhotoResource extends Resource
 {
     protected static ?string $slug = 'room-type-photos';
 
+    // Типова назва береться з назви моделі («Room Types») і стояла б поруч із власним пунктом Lodgekit
+    protected static ?string $navigationLabel = 'Фото типів номерів';
+
     public static function getModel(): string
     {
         return ModelMap::resolve('room_type');
@@ -374,6 +379,8 @@ class RoomTypePhotoResource extends Resource
                 ->multiple()
                 ->image()
                 ->reorderable()
+                ->disk('public')
+                ->visibility('public')
                 ->directory('room-types'),
         ]);
     }
@@ -398,7 +405,7 @@ class RoomTypePhotoResource extends Resource
 }
 ```
 
-Ресурс не має сторінки створення, тож персонал не може додавати тут типи номерів; їх, як і раніше, додають у власному ресурсі Lodgekit. Дві сторінки в `App\Filament\Resources\RoomTypePhotoResource\Pages` — звичайні сторінки Filament (`ListRecords` та `EditRecord` із `protected static string $resource = RoomTypePhotoResource::class;`). Зареєструйте ресурс у вашій панелі поруч із плагіном: `->resources([RoomTypePhotoResource::class])`. `FileUpload` за замовчуванням зберігає файли на диску `public`, тому виконайте `php artisan storage:link`.
+Ресурс не має сторінки створення, тож персонал не може додавати тут типи номерів; їх, як і раніше, додають у власному ресурсі Lodgekit. Дві сторінки в `App\Filament\Resources\RoomTypePhotoResource\Pages` — звичайні сторінки Filament (`ListRecords` та `EditRecord` із `protected static string $resource = RoomTypePhotoResource::class;`). Зареєструйте ресурс у вашій панелі поруч із плагіном: `->resources([RoomTypePhotoResource::class])`. У прикладі для `FileUpload` явно вказано диск `public`, бо диск за замовчуванням залежить від `FILESYSTEM_DISK`, який у новому застосунку Laravel дорівнює `local` (приватний). Виконайте `php artisan storage:link`, щоб файли з диска `public` були доступні за посиланням. Також ресурс задає власний `$navigationLabel`: типова назва береться з назви моделі («Room Types») і стояла б у меню поруч із пунктом Lodgekit «Типи номерів»; задайте ще й `$modelLabel`, якщо хочете, щоб заголовки сторінок збігалися.
 
 ## Переклади
 

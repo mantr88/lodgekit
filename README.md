@@ -217,7 +217,7 @@ try {
         'departure_date' => '2027-07-14',
         'adults' => 2,
         'children' => 1,
-        'nightly_rate' => 15000,           // optional: defaults to the room type's base price
+        'nightly_rate' => 15000,           // optional, a whole number of minor units (150.00); defaults to the room type's base price
         'status' => ReservationStatus::Pending,   // optional: Pending or Confirmed (default)
     ], createdBy: $user);                  // optional
 } catch (UnitNotAvailable $e) {
@@ -233,6 +233,8 @@ Lodgekit::findReservation('b4m-r7s');   // finds by Reference, ignoring case, sp
 // Edit guest, unit, dates, party size or nightly rate through the same guard
 Lodgekit::updateReservation($reservation, ['departure_date' => '2027-07-15']);
 ```
+
+`nightly_rate` is a whole number of minor units; a decimal such as `'1234.56'` is refused with a validation error instead of being rounded down.
 
 The Reference and the status never change in `updateReservation()`. Statuses move only through actions:
 
@@ -357,6 +359,9 @@ class RoomTypePhotoResource extends Resource
 {
     protected static ?string $slug = 'room-type-photos';
 
+    // The default label comes from the model name ("Room Types") and would sit next to Lodgekit's own item
+    protected static ?string $navigationLabel = 'Room type photos';
+
     public static function getModel(): string
     {
         return ModelMap::resolve('room_type');
@@ -374,6 +379,8 @@ class RoomTypePhotoResource extends Resource
                 ->multiple()
                 ->image()
                 ->reorderable()
+                ->disk('public')
+                ->visibility('public')
                 ->directory('room-types'),
         ]);
     }
@@ -398,7 +405,7 @@ class RoomTypePhotoResource extends Resource
 }
 ```
 
-The resource has no create page, so staff cannot add room types here; they keep doing that in Lodgekit's own resource. The two pages, in `App\Filament\Resources\RoomTypePhotoResource\Pages`, are the usual Filament ones (`ListRecords` and `EditRecord` with `protected static string $resource = RoomTypePhotoResource::class;`). Register the resource in your panel next to the plugin: `->resources([RoomTypePhotoResource::class])`. `FileUpload` stores files on the `public` disk by default, so run `php artisan storage:link`.
+The resource has no create page, so staff cannot add room types here; they keep doing that in Lodgekit's own resource. The two pages, in `App\Filament\Resources\RoomTypePhotoResource\Pages`, are the usual Filament ones (`ListRecords` and `EditRecord` with `protected static string $resource = RoomTypePhotoResource::class;`). Register the resource in your panel next to the plugin: `->resources([RoomTypePhotoResource::class])`. The example names the `public` disk on `FileUpload` because the default disk follows `FILESYSTEM_DISK`, which is `local` (private) in a new Laravel app. Run `php artisan storage:link` so the files on the `public` disk can be served. The resource also sets its own `$navigationLabel`: the default comes from the model name ("Room Types") and would sit in the sidebar next to Lodgekit's "Room types"; set `$modelLabel` too if you want the page titles to match.
 
 ## Translations
 

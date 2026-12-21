@@ -150,3 +150,39 @@ it('translates the actions in English and Ukrainian', function () {
 
     expect(ReservationResource::reservationActions())->toHaveCount(count(ReservationActionType::cases()));
 });
+
+// A button the person still sees, for an action the domain no longer allows (another tab or another member of staff got there first)
+
+it('explains on the reservation page that the reservation changed when a stale action is clicked', function () {
+    $reservation = reservationIn(ReservationStatus::Confirmed);
+    $page = livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()]);
+
+    Lodgekit::performReservationAction($reservation, ReservationActionType::Cancel, $this->staff);
+
+    $page->call('mountAction', 'reservation_check_in')
+        ->assertNotified(__('lodgekit::reservation.action_stale'))
+        ->assertSee(__('lodgekit::reservation.status.cancelled'));
+
+    expect($reservation->fresh()->status)->toBe(ReservationStatus::Cancelled);
+});
+
+it('explains in the reservations table that the reservation changed when a stale action is clicked', function () {
+    $reservation = reservationIn(ReservationStatus::Confirmed);
+    $page = livewire(ListReservations::class);
+
+    Lodgekit::performReservationAction($reservation, ReservationActionType::Cancel, $this->staff);
+
+    $page->call('mountAction', 'reservation_check_in', [], ['table' => true, 'recordKey' => (string) $reservation->getKey()])
+        ->assertNotified(__('lodgekit::reservation.action_stale'));
+
+    expect($reservation->fresh()->status)->toBe(ReservationStatus::Cancelled);
+});
+
+it('does not announce a stale reservation when the action opens normally', function () {
+    $reservation = reservationIn(ReservationStatus::Confirmed);
+
+    livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->call('mountAction', 'reservation_check_in')
+        ->assertNotNotified(__('lodgekit::reservation.action_stale'))
+        ->assertActionMounted('reservation_check_in');
+});

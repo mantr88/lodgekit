@@ -48,6 +48,7 @@ use Lodgekit\ModelMap;
 use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationAction;
 use Lodgekit\Models\RoomType;
+use Lodgekit\Models\Unit;
 use Lodgekit\Support\Money;
 use Lodgekit\Support\Reference;
 use UnitEnum;
@@ -147,6 +148,7 @@ class ReservationResource extends Resource
                             ->options(fn (string $operation): array => static::statusOptions($operation === 'create'))
                             ->default(ReservationStatus::Confirmed->value)
                             ->required()
+                            ->selectablePlaceholder(false)
                             ->disabled(fn (string $operation): bool => $operation !== 'create')
                             ->dehydrated(fn (string $operation): bool => $operation === 'create'),
                     ])
@@ -194,6 +196,7 @@ class ReservationResource extends Resource
                         Select::make('unit_id')
                             ->label(__('lodgekit::reservation.fields.unit'))
                             ->options(fn (Get $get, ?Model $record): array => static::freeUnitOptions($get, $record))
+                            ->in(static::unitsOfChosenRoomType(...))
                             ->required()
                             ->searchable()
                             ->helperText(__('lodgekit::reservation.helpers.unit'))
@@ -527,6 +530,29 @@ class ReservationResource extends Resource
         }
 
         return $options;
+    }
+
+    /**
+     * The units the unit field accepts on submit: every unit of the chosen room type, not only the free ones.
+     *
+     * Filament would otherwise check the submitted unit against the free options and answer "The selected unit is
+     * invalid" when someone else took it after the form was opened. The overbooking guard then gives the real reason.
+     *
+     * @return list<int|string>|null null (Filament's own check against the options) until a room type is chosen
+     */
+    protected static function unitsOfChosenRoomType(Get $get): ?array
+    {
+        $roomTypeId = $get('room_type_id');
+
+        if (blank($roomTypeId)) {
+            return null;
+        }
+
+        /** @var class-string<Unit> $model */
+        $model = ModelMap::resolve('unit');
+
+        /** @var list<int|string> */
+        return $model::query()->where('room_type_id', $roomTypeId)->pluck('id')->all();
     }
 
     /**

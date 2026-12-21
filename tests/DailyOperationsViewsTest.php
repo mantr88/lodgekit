@@ -316,3 +316,20 @@ it('relies on the host policy', function () {
     dailyView(DailyOperationsView::Arrivals)
         ->assertTableActionHidden('reservation_check_in', $reservation);
 });
+
+it('explains in the daily views that the reservation changed when a stale action is clicked', function (DailyOperationsView $view) {
+    $reservation = Reservation::factory()->status(ReservationStatus::Confirmed)->create([
+        'arrival_date' => '2026-06-10',
+        'departure_date' => '2026-06-12',
+    ]);
+    $page = dailyView($view);
+
+    $reservation->forceFill(['status' => ReservationStatus::Cancelled])->save();
+
+    $page->call('mountAction', 'reservation_check_in', [], ['table' => true, 'recordKey' => (string) $reservation->getKey()])
+        ->assertNotified(__('lodgekit::reservation.action_stale'));
+})->with([
+    'arrivals' => DailyOperationsView::Arrivals,
+    'in-house' => DailyOperationsView::InHouse,
+    'departures' => DailyOperationsView::Departures,
+]);

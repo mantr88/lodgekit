@@ -204,6 +204,66 @@ it('shows a clear validation error on the unit when another reservation wins the
     expect(Reservation::query()->count())->toBe(1);
 });
 
+it('explains on the unit which reservation holds it when the unit was taken after the form was opened', function () {
+    createTestProperty();
+
+    $roomType = RoomType::factory()->create();
+    $unit = Unit::factory()->create(['room_type_id' => $roomType->id]);
+    $winner = Reservation::factory()->create(['unit_id' => $unit->id, 'arrival_date' => '2026-06-02', 'departure_date' => '2026-06-04']);
+
+    // The real availability: the unit is no longer among the free options, which must not turn into "The selected unit is invalid"
+    livewire(CreateReservation::class)
+        ->fillForm([
+            'guest_id' => Guest::factory()->create()->id,
+            'status' => 'confirmed',
+            'room_type_id' => $roomType->id,
+            'arrival_date' => '2026-06-03',
+            'departure_date' => '2026-06-05',
+            'adults' => 1,
+            'children' => 0,
+            'unit_id' => $unit->id,
+            'nightly_rate' => '100',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['unit_id'])
+        ->assertSee($winner->reference)
+        ->assertDontSee('The selected unit is invalid');
+
+    expect(Reservation::query()->count())->toBe(1);
+});
+
+it('still refuses a unit of another room type on create', function () {
+    createTestProperty();
+
+    $roomType = RoomType::factory()->create();
+    $otherUnit = Unit::factory()->create();
+
+    livewire(CreateReservation::class)
+        ->fillForm([
+            'guest_id' => Guest::factory()->create()->id,
+            'status' => 'confirmed',
+            'room_type_id' => $roomType->id,
+            'arrival_date' => '2026-06-03',
+            'departure_date' => '2026-06-05',
+            'adults' => 1,
+            'children' => 0,
+            'unit_id' => $otherUnit->id,
+            'nightly_rate' => '100',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['unit_id']);
+
+    expect(Reservation::query()->count())->toBe(0);
+});
+
+it('does not offer an empty choice for the status, which always has a value', function () {
+    createTestProperty();
+
+    livewire(CreateReservation::class)
+        ->assertFormSet(['status' => 'confirmed'])
+        ->assertFormFieldExists('status', fn (Select $field): bool => ! $field->canSelectPlaceholder());
+});
+
 it('validates required fields and the order of the dates on create', function () {
     createTestProperty();
 

@@ -147,6 +147,52 @@ it('refuses negative nightly rate', function () {
     ]);
 })->throws(ValidationException::class);
 
+it('refuses a nightly rate that is not a whole number of minor units instead of truncating it', function (mixed $rate) {
+    $unit = Unit::factory()->create();
+    $guest = Guest::factory()->create();
+
+    try {
+        Lodgekit::createReservation([
+            'unit_id' => $unit->id,
+            'guest_id' => $guest->id,
+            'arrival_date' => '2026-08-05',
+            'departure_date' => '2026-08-07',
+            'nightly_rate' => $rate,
+        ]);
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey('nightly_rate')
+            ->and(Reservation::query()->count())->toBe(0);
+
+        return;
+    }
+
+    $this->fail('The nightly rate was accepted.');
+})->with(['decimal string' => '1234.56', 'float' => 1234.56, 'text' => 'abc', 'empty string' => '']);
+
+it('refuses a fractional nightly rate on update and keeps the stored one', function () {
+    $reservation = Reservation::factory()->create(['nightly_rate' => 15000]);
+
+    expect(fn () => Lodgekit::updateReservation($reservation, ['nightly_rate' => '1234.56']))
+        ->toThrow(ValidationException::class);
+
+    expect($reservation->fresh()->nightly_rate)->toBe(15000);
+});
+
+it('accepts a nightly rate given as an integer string or a whole float', function (mixed $rate) {
+    $unit = Unit::factory()->create();
+    $guest = Guest::factory()->create();
+
+    $reservation = Lodgekit::createReservation([
+        'unit_id' => $unit->id,
+        'guest_id' => $guest->id,
+        'arrival_date' => '2026-08-05',
+        'departure_date' => '2026-08-07',
+        'nightly_rate' => $rate,
+    ]);
+
+    expect($reservation->nightly_rate)->toBe(15000);
+})->with(['string' => '15000', 'float' => 15000.0]);
+
 it('assigns reference at creation and refuses changing it', function () {
     $reservation = Reservation::factory()->create();
     $originalReference = $reservation->reference;

@@ -503,9 +503,16 @@ final class Lodgekit
      */
     private static function resolveNightlyRate(array $attributes, RoomType $roomType): int
     {
-        $nightlyRate = array_key_exists('nightly_rate', $attributes) && $attributes['nightly_rate'] !== null
-            ? (int) $attributes['nightly_rate']
-            : $roomType->base_price;
+        if (array_key_exists('nightly_rate', $attributes) && $attributes['nightly_rate'] !== null) {
+            // Minor units are whole numbers: casting "1234.56" would silently store 1234 (12.34 instead of 1234.56)
+            $nightlyRate = filter_var($attributes['nightly_rate'], FILTER_VALIDATE_INT);
+
+            if ($nightlyRate === false) {
+                throw ValidationException::withMessages(['nightly_rate' => (string) __('lodgekit::reservation.nightly_rate_integer')]);
+            }
+        } else {
+            $nightlyRate = $roomType->base_price;
+        }
 
         if ($nightlyRate < 0) {
             throw ValidationException::withMessages(['nightly_rate' => (string) __('lodgekit::reservation.nightly_rate_min')]);

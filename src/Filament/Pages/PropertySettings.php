@@ -101,6 +101,8 @@ class PropertySettings extends Page
             Select::make('timezone')
                 ->label(__('lodgekit::property.fields.timezone'))
                 ->options(TimeZones::options())
+                ->placeholder(__('lodgekit::property.placeholders.timezone'))
+                ->helperText(__('lodgekit::property.helpers.timezone'))
                 ->searchable()
                 ->required(),
             Select::make('currency')
@@ -202,7 +204,7 @@ class PropertySettings extends Page
             'check_in_hour',
             'check_out_hour',
         ]) ?? [
-            'timezone' => config('app.timezone'),
+            // No time zone on purpose: app.timezone is usually UTC, which is almost never the property's own
             'check_in_hour' => self::DEFAULT_CHECK_IN_HOUR,
             'check_out_hour' => self::DEFAULT_CHECK_OUT_HOUR,
         ]);

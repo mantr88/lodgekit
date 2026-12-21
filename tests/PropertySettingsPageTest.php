@@ -39,12 +39,20 @@ it('renders the settings page', function () {
     $this->get(PropertySettings::getUrl())->assertSuccessful();
 });
 
-it('shows a create form with the time zone prefilled and no currency on first visit', function () {
+it('shows a create form with no time zone and no currency preselected on first visit', function () {
+    // app.timezone is usually UTC, which is almost never the property's own: staff must choose one
+    config()->set('app.timezone', 'UTC');
+
     livewire(PropertySettings::class)
         ->assertFormSet([
-            'timezone' => config('app.timezone'),
+            'timezone' => null,
             'currency' => null,
         ]);
+});
+
+it('explains what the time zone controls', function () {
+    livewire(PropertySettings::class)
+        ->assertSee(__('lodgekit::property.helpers.timezone'));
 });
 
 it('creates the property from the first-visit form', function () {
