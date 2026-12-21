@@ -6,6 +6,7 @@ namespace Lodgekit;
 
 use Lodgekit\Console\DemoDataCommand;
 use Lodgekit\Console\InstallCommand;
+use Lodgekit\Support\CurrentProperty;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -34,6 +35,7 @@ class LodgekitServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
+        $this->app->scoped(CurrentProperty::class);
         $this->app->singleton(AvailabilityService::class);
         $this->app->singleton(QuoteService::class);
         $this->app->singleton(ReservationActionService::class);

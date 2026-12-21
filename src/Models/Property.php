@@ -11,6 +11,7 @@ use Illuminate\Validation\Rule;
 use Lodgekit\Database\Factories\PropertyFactory;
 use Lodgekit\ModelMap;
 use Lodgekit\Support\Currencies;
+use Lodgekit\Support\CurrentProperty;
 
 /**
  * The one lodging business of the free edition. Its primary key is always 1,
@@ -83,6 +84,10 @@ class Property extends Model
         static::creating(function (self $property): void {
             $property->setAttribute('id', self::SINGLETON_ID);
         });
+
+        // The property is remembered for the request (ADR-0005): whatever changes it must make it be read again.
+        static::saved(fn () => app(CurrentProperty::class)->forget());
+        static::deleted(fn () => app(CurrentProperty::class)->forget());
     }
 
     protected static function newFactory(): PropertyFactory

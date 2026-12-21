@@ -25,6 +25,7 @@ use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
+use Lodgekit\Support\CurrentProperty;
 use Lodgekit\Support\Reference;
 
 /**
@@ -34,8 +35,7 @@ final class Lodgekit
 {
     public static function findProperty(): ?Property
     {
-        /** @var Property|null */
-        return ModelMap::resolve('property')::query()->first();
+        return app(CurrentProperty::class)->get();
     }
 
     public static function hasProperty(): bool
