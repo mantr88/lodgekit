@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\DB;
 use Lodgekit\Enums\DailyOperationsView;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Exceptions\PropertyNotConfigured;
+use Lodgekit\Filament\Pages\PropertySettings;
 use Lodgekit\Filament\Resources\DailyOperationsResource\Pages\ListDailyOperations;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\ListReservations;
 use Lodgekit\Lodgekit;
@@ -116,6 +117,18 @@ it('follows the property model of the model map', function () {
     expect(Lodgekit::property())->toBeInstanceOf(CustomProperty::class);
 });
 
+it('forgets the property when a custom property model is saved', function () {
+    config()->set('lodgekit.models.property', CustomProperty::class);
+    createTestProperty();
+    expect(Lodgekit::property()->name)->toBe('Villa Rosa');
+
+    Lodgekit::updateProperty(['name' => 'Villa Blanca']);
+
+    expect(Lodgekit::property())
+        ->toBeInstanceOf(CustomProperty::class)
+        ->name->toBe('Villa Blanca');
+});
+
 describe('list pages', function () {
     beforeEach(function () {
         Filament::setCurrentPanel('admin');
@@ -130,15 +143,39 @@ describe('list pages', function () {
         $queries = propertyQueriesDuring(fn () => livewire(ListReservations::class)->assertSuccessful());
 
         expect($queries)->toBe(1);
-    })->with([3, 12]);
+    })->with([3, 8]);
 
     it('queries the property once in every daily view, whatever the page size', function (DailyOperationsView $view, int $rows) {
-        Reservation::factory()->status(ReservationStatus::CheckedIn)->count($rows)->create();
+        $today = Lodgekit::property()->today();
+
+        // Rows that the view really lists, so that the page has money and action cells to render
+        $stays = match ($view) {
+            DailyOperationsView::Arrivals => Reservation::factory()->status(ReservationStatus::Confirmed)
+                ->count($rows)->create(['arrival_date' => $today, 'departure_date' => $today->addDays(2)]),
+            DailyOperationsView::InHouse => Reservation::factory()->status(ReservationStatus::CheckedIn)
+                ->count($rows)->create(['arrival_date' => $today->subDay(), 'departure_date' => $today->addDay()]),
+            DailyOperationsView::Departures => Reservation::factory()->status(ReservationStatus::CheckedIn)
+                ->count($rows)->create(['arrival_date' => $today->subDays(2), 'departure_date' => $today]),
+        };
+
         Filament::setCurrentResourceConfigurationKey($view->value);
         app(CurrentProperty::class)->forget();
 
-        $queries = propertyQueriesDuring(fn () => livewire(ListDailyOperations::class)->assertSuccessful());
+        $queries = propertyQueriesDuring(
+            fn () => livewire(ListDailyOperations::class)->assertCanSeeTableRecords($stays),
+        );
 
         expect($queries)->toBe(1);
-    })->with(DailyOperationsView::cases(), [3, 12]);
+    })->with(DailyOperationsView::cases(), [3, 8]);
+
+    it('sees the property saved on the Property page on the next read', function () {
+        expect(Lodgekit::property()->name)->toBe('Villa Rosa');
+
+        livewire(PropertySettings::class)
+            ->fillForm(['name' => 'Villa Blanca'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        expect(Lodgekit::property()->name)->toBe('Villa Blanca');
+    });
 });

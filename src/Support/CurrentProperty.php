@@ -14,7 +14,7 @@ use Lodgekit\Models\Property;
  * Registered as a scoped binding: Octane drops it between requests and the queue worker between jobs, so a
  * long-lived process never keeps a stale property. The Property model forgets it when it is saved or deleted.
  *
- * @internal Read the property through the Lodgekit facade of the package, not from here.
+ * @internal Read the property through the `Lodgekit` class, not from here.
  */
 final class CurrentProperty
 {
