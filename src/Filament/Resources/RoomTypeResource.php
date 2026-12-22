@@ -17,6 +17,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Lodgekit\Filament\Concerns\HasSentenceCaseLabels;
 use Lodgekit\Filament\Resources\RoomTypeResource\Pages;
 use Lodgekit\Http\Middleware\EnsurePropertyIsConfigured;
 use Lodgekit\Lodgekit;
@@ -28,6 +29,8 @@ use UnitEnum;
 
 class RoomTypeResource extends Resource
 {
+    use HasSentenceCaseLabels;
+
     protected static string | array $routeMiddleware = [
         EnsurePropertyIsConfigured::class,
     ];

@@ -417,6 +417,13 @@ php artisan vendor:publish --tag=lodgekit-translations
 
 Ключі згруповано за файлами: `property`, `room_type`, `unit`, `guest`, `reservation`, `daily_operations`, `dashboard` і `demo`. Редагуйте значення, а не ключі: код звертається до ключів за назвою. Щоб додати мову, скопіюйте `lang/vendor/lodgekit/en` до нової теки локалі та перекладіть. Щоб перейменувати лише розділи «Заїзди», «Проживають» або «Виїзди», скористайтеся [опціями плагіна](#опції-плагіна).
 
+Повідомлення валідації самого Laravel, як-от «The guest field is required.», не входять до пакета, а новий застосунок Laravel має їх лише англійською. Для панелі іншою мовою встановіть файли цієї мови, наприклад через [laravel-lang/lang](https://github.com/Laravel-Lang/lang):
+
+```bash
+composer require --dev laravel-lang/lang
+php artisan lang:add uk
+```
+
 ## Демо-дані
 
 ```bash

@@ -148,6 +148,29 @@ it('relies on the host policy: staff who cannot update a reservation cannot act 
         ->assertTableActionHidden('reservation_confirm', $reservation);
 });
 
+it('does not offer two "Cancel" buttons when it asks to confirm a cancellation', function (string $locale, string $action, ReservationStatus $status, string $heading, string $submit, string $dismiss) {
+    app()->setLocale($locale);
+    $reservation = reservationIn($status);
+
+    if ($status === ReservationStatus::CheckedIn) {
+        Lodgekit::performReservationAction($reservation, ReservationActionType::CheckOut, $this->staff);
+    }
+
+    $mounted = livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
+        ->mountAction($action)
+        ->instance()
+        ->getMountedAction();
+
+    expect($mounted->getModalHeading())->toBe($heading)
+        ->and($mounted->getModalSubmitActionLabel())->toBe($submit)
+        ->and($mounted->getModalCancelActionLabel())->toBe($dismiss);
+})->with([
+    'cancel, en' => ['en', 'reservation_cancel', ReservationStatus::Confirmed, 'Cancel this reservation?', 'Cancel reservation', 'Go back'],
+    'cancel, uk' => ['uk', 'reservation_cancel', ReservationStatus::Confirmed, 'Скасувати бронювання?', 'Скасувати бронювання', 'Назад'],
+    'undo check-out, en' => ['en', 'reservation_undo_check_out', ReservationStatus::CheckedIn, 'Undo the check-out?', 'Undo check-out', 'Go back'],
+    'undo check-out, uk' => ['uk', 'reservation_undo_check_out', ReservationStatus::CheckedIn, 'Скасувати виселення?', 'Скасувати виселення', 'Назад'],
+]);
+
 it('translates the actions in English and Ukrainian', function () {
     app()->setLocale('uk');
 

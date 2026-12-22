@@ -2,8 +2,8 @@
 
 return [
     'navigation_label' => 'Типи номерів',
-    'model_label' => 'Тип номера',
-    'plural_model_label' => 'Типи номерів',
+    'model_label' => 'тип номера',
+    'plural_model_label' => 'типи номерів',
     'fields' => [
         'name' => 'Назва',
         'max_adults' => 'Макс. дорослих',

@@ -2,8 +2,8 @@
 
 return [
     'navigation_label' => 'Юніти',
-    'model_label' => 'Юніт',
-    'plural_model_label' => 'Юніти',
+    'model_label' => 'юніт',
+    'plural_model_label' => 'юніти',
     'fields' => [
         'name' => 'Назва',
         'room_type' => 'Тип номера',

@@ -20,8 +20,8 @@ return [
     'action_done' => 'Дію «:action» виконано.',
     'action_stale' => 'Бронювання тим часом змінилося, тож ця дія вже недоступна. Сторінку оновлено.',
     'navigation_label' => 'Бронювання',
-    'model_label' => 'Бронювання',
-    'plural_model_label' => 'Бронювання',
+    'model_label' => 'бронювання',
+    'plural_model_label' => 'бронювання',
     'fields' => [
         'reference' => 'Референс',
         'guest' => 'Гість',
@@ -53,6 +53,17 @@ return [
         'mark_no_show' => 'Позначити неприбуття',
         'reopen' => 'Відновити',
         'undo_check_out' => 'Скасувати виселення',
+    ],
+    'modals' => [
+        'dismiss' => 'Назад',
+        'cancel' => [
+            'heading' => 'Скасувати бронювання?',
+            'submit' => 'Скасувати бронювання',
+        ],
+        'undo_check_out' => [
+            'heading' => 'Скасувати виселення?',
+            'submit' => 'Скасувати виселення',
+        ],
     ],
     'history' => [
         'action' => 'Дія',

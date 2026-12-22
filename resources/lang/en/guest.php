@@ -2,8 +2,8 @@
 
 return [
     'navigation_label' => 'Guests',
-    'model_label' => 'Guest',
-    'plural_model_label' => 'Guests',
+    'model_label' => 'guest',
+    'plural_model_label' => 'guests',
     'anonymised_name' => 'Anonymised guest',
     'fields' => [
         'name' => 'Name',

@@ -2,8 +2,8 @@
 
 return [
     'navigation_label' => 'Room types',
-    'model_label' => 'Room type',
-    'plural_model_label' => 'Room types',
+    'model_label' => 'room type',
+    'plural_model_label' => 'room types',
     'fields' => [
         'name' => 'Name',
         'max_adults' => 'Max adults',

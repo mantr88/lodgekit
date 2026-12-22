@@ -2,8 +2,8 @@
 
 return [
     'navigation_label' => 'Units',
-    'model_label' => 'Unit',
-    'plural_model_label' => 'Units',
+    'model_label' => 'unit',
+    'plural_model_label' => 'units',
     'fields' => [
         'name' => 'Name',
         'room_type' => 'Room type',

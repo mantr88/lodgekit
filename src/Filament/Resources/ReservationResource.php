@@ -37,6 +37,7 @@ use InvalidArgumentException;
 use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Exceptions\ReservationActionNotAllowed;
+use Lodgekit\Filament\Concerns\HasSentenceCaseLabels;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\CreateReservation;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\EditReservation;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\ListReservations;
@@ -55,6 +56,8 @@ use UnitEnum;
 
 class ReservationResource extends Resource
 {
+    use HasSentenceCaseLabels;
+
     /**
      * Prefixes the name of every reservation action, so that no name clashes with Filament's own (such as the modal's cancel).
      */
@@ -399,6 +402,14 @@ class ReservationResource extends Resource
                 default => 'primary',
             })
             ->requiresConfirmation()
+            // "Cancel" would otherwise be the name of both the action and the button that dismisses the modal
+            ->when(
+                in_array($type, [ReservationActionType::Cancel, ReservationActionType::UndoCheckOut], true),
+                fn (Action $action): Action => $action
+                    ->modalHeading(__('lodgekit::reservation.modals.' . $type->value . '.heading'))
+                    ->modalSubmitActionLabel(__('lodgekit::reservation.modals.' . $type->value . '.submit'))
+                    ->modalCancelActionLabel(__('lodgekit::reservation.modals.dismiss')),
+            )
             // Actions are not authorized automatically: they change the reservation, like Edit does
             ->authorize(fn (Model $record): bool => static::canEdit($record))
             ->visible(fn (Model $record): bool => $record instanceof Reservation && Lodgekit::reservationActions()->can($record, $type))

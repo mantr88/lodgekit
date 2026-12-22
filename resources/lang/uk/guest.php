@@ -2,8 +2,8 @@
 
 return [
     'navigation_label' => 'Гості',
-    'model_label' => 'Гість',
-    'plural_model_label' => 'Гості',
+    'model_label' => 'гість',
+    'plural_model_label' => 'гості',
     'anonymised_name' => 'Анонімізований гість',
     'fields' => [
         'name' => 'Ім\'я',

@@ -279,14 +279,14 @@ it('translates navigation and model labels in English and Ukrainian', function (
     app()->setLocale('en');
 
     expect(GuestResource::getNavigationLabel())->toBe('Guests')
-        ->and(GuestResource::getModelLabel())->toBe('Guest')
-        ->and(GuestResource::getPluralModelLabel())->toBe('Guests');
+        ->and(GuestResource::getModelLabel())->toBe('guest')
+        ->and(GuestResource::getPluralModelLabel())->toBe('guests');
 
     app()->setLocale('uk');
 
     expect(GuestResource::getNavigationLabel())->toBe('Гості')
-        ->and(GuestResource::getModelLabel())->toBe('Гість')
-        ->and(GuestResource::getPluralModelLabel())->toBe('Гості');
+        ->and(GuestResource::getModelLabel())->toBe('гість')
+        ->and(GuestResource::getPluralModelLabel())->toBe('гості');
 });
 
 it('creates the replacement model when one is configured in the model map', function () {

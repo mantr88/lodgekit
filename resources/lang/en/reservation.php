@@ -20,8 +20,8 @@ return [
     'action_done' => '“:action” done.',
     'action_stale' => 'This reservation was changed in the meantime, so that action is no longer available. The page has been refreshed.',
     'navigation_label' => 'Reservations',
-    'model_label' => 'Reservation',
-    'plural_model_label' => 'Reservations',
+    'model_label' => 'reservation',
+    'plural_model_label' => 'reservations',
     'fields' => [
         'reference' => 'Reference',
         'guest' => 'Guest',
@@ -53,6 +53,17 @@ return [
         'mark_no_show' => 'Mark no-show',
         'reopen' => 'Reopen',
         'undo_check_out' => 'Undo check-out',
+    ],
+    'modals' => [
+        'dismiss' => 'Go back',
+        'cancel' => [
+            'heading' => 'Cancel this reservation?',
+            'submit' => 'Cancel reservation',
+        ],
+        'undo_check_out' => [
+            'heading' => 'Undo the check-out?',
+            'submit' => 'Undo check-out',
+        ],
     ],
     'history' => [
         'action' => 'Action',

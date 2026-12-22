@@ -23,6 +23,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Lodgekit\Filament\Concerns\HasSentenceCaseLabels;
 use Lodgekit\Filament\Resources\UnitResource\Pages\CreateUnit;
 use Lodgekit\Filament\Resources\UnitResource\Pages\EditUnit;
 use Lodgekit\Filament\Resources\UnitResource\Pages\ListUnits;
@@ -34,6 +35,8 @@ use UnitEnum;
 
 class UnitResource extends Resource
 {
+    use HasSentenceCaseLabels;
+
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedKey;
 
     protected static string | array $routeMiddleware = [

@@ -24,6 +24,7 @@ use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Lodgekit\Filament\Concerns\HasSentenceCaseLabels;
 use Lodgekit\Filament\Resources\GuestResource\Pages\CreateGuest;
 use Lodgekit\Filament\Resources\GuestResource\Pages\EditGuest;
 use Lodgekit\Filament\Resources\GuestResource\Pages\ListGuests;
@@ -37,6 +38,8 @@ use UnitEnum;
 
 class GuestResource extends Resource
 {
+    use HasSentenceCaseLabels;
+
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedUsers;
 
     protected static string | array $routeMiddleware = [

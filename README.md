@@ -417,6 +417,13 @@ php artisan vendor:publish --tag=lodgekit-translations
 
 Keys are grouped by file: `property`, `room_type`, `unit`, `guest`, `reservation`, `daily_operations`, `dashboard` and `demo`. Edit values, not keys: the code asks for the keys by name. To add a language, copy `lang/vendor/lodgekit/en` to a new locale folder and translate it. To rename only the Arrivals, In-house or Departures views, use the [plugin options](#plugin-options) instead.
 
+Validation messages that come from Laravel itself, such as "The guest field is required.", are not part of this package, and a new Laravel app ships them in English only. For a panel in another language, install that language's files, for example with [laravel-lang/lang](https://github.com/Laravel-Lang/lang):
+
+```bash
+composer require --dev laravel-lang/lang
+php artisan lang:add uk
+```
+
 ## Demo data
 
 ```bash
