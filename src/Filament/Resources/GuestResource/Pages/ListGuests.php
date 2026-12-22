@@ -15,7 +15,8 @@ class ListGuests extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make(),
+            CreateAction::make()
+                ->label(__('lodgekit::guest.actions.create.label')),
         ];
     }
 }

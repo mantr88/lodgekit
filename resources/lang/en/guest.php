@@ -17,6 +17,10 @@ return [
         'empty' => 'This guest has no reservations',
     ],
     'actions' => [
+        'create' => [
+            'label' => 'New guest',
+            'title' => 'Create guest',
+        ],
         'anonymise' => [
             'label' => 'Anonymise',
             'heading' => 'Anonymise this guest?',

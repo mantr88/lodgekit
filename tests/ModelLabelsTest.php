@@ -2,6 +2,8 @@
 
 use Filament\Facades\Filament;
 use Lodgekit\Filament\Resources\GuestResource;
+use Lodgekit\Filament\Resources\GuestResource\Pages\CreateGuest;
+use Lodgekit\Filament\Resources\GuestResource\Pages\ListGuests;
 use Lodgekit\Filament\Resources\ReservationResource;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\CreateReservation;
 use Lodgekit\Filament\Resources\ReservationResource\Pages\ListReservations;
@@ -37,6 +39,17 @@ it('writes the reservation label in lower case inside a Ukrainian phrase', funct
 
     expect(livewire(CreateReservation::class)->instance()->getTitle())->toBe('Створити бронювання');
 });
+
+it('declines the guest label after the verb', function (string $locale, string $button, string $title) {
+    app()->setLocale($locale);
+
+    livewire(ListGuests::class)->assertActionHasLabel('create', $button);
+
+    expect(livewire(CreateGuest::class)->instance()->getTitle())->toBe($title);
+})->with([
+    'en' => ['en', 'New guest', 'Create guest'],
+    'uk' => ['uk', 'Створити гостя', 'Створити гостя'],
+]);
 
 it('starts list titles and breadcrumbs with a capital, as in the navigation', function (string $locale) {
     app()->setLocale($locale);
