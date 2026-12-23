@@ -2,7 +2,7 @@
 
 All notable changes to `lodgekit` will be documented in this file.
 
-## v0.1.0 - 2026-12-21
+## v0.1.0 - 2026-12-23
 
 First public release: the free edition of Lodgekit, a booking engine for small lodging properties as a Filament 5 panel plugin. Requires PHP 8.3+, Laravel 12 or 13, Filament 5.12.1+ and the `intl` extension.
 
