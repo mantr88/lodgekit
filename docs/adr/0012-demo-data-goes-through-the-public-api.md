@@ -1,6 +1,6 @@
 # Demo data is created through the public PHP API
 
-`lodgekit:demo-data` fills an empty install with data around today for a demo panel and screenshots. Room types, units and guests are created directly, but reservations and reservation actions go through the public PHP API, so the demo obeys the same overbooking guard and leaves the same Action history as real use. Inserting rows directly would be shorter and could show states the product cannot reach.
+`lodgekit:demo` fills an empty install with data around today for a demo panel and screenshots. Room types, units and guests are created directly, but reservations and reservation actions go through the public PHP API, so the demo obeys the same overbooking guard and leaves the same Action history as real use. Inserting rows directly would be shorter and could show states the product cannot reach.
 
 ## Consequences
 
