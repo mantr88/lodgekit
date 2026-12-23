@@ -13,7 +13,6 @@ use Lodgekit\Exceptions\PropertyNotConfigured;
 use Lodgekit\Exceptions\ReservationActionNotAllowed;
 use Lodgekit\Exceptions\UnitNotAvailable;
 use Lodgekit\Models\Reservation;
-use Lodgekit\Models\ReservationAction;
 use Lodgekit\Models\ReservationNight;
 
 /**
@@ -76,7 +75,6 @@ class ReservationActionService
     {
         $today = Lodgekit::property()->today()->toDateString();
 
-        /** @var list<string> $claimedNights */
         $claimedNights = [];
 
         try {
@@ -89,7 +87,6 @@ class ReservationActionService
                 throw $exception;
             }
 
-            /** @var class-string<ReservationNight> $nightModel */
             $nightModel = ModelMap::resolve('reservation_night');
 
             /** @var ReservationNight|null $conflictingNight */
@@ -113,9 +110,7 @@ class ReservationActionService
     {
         /** @var class-string<Reservation> $reservationModel */
         $reservationModel = ModelMap::resolve('reservation');
-        /** @var class-string<ReservationNight> $nightModel */
         $nightModel = ModelMap::resolve('reservation_night');
-        /** @var class-string<ReservationAction> $actionModel */
         $actionModel = ModelMap::resolve('reservation_action');
 
         // Judge the action on the stored state, not on a possibly stale model

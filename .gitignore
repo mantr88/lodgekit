@@ -15,5 +15,4 @@ docs/agents
 AGENTS.md
 CLAUDE.md
 .factory
-# Agent files: symlinks into the private home repo (../), not versioned here
 /.scratch

@@ -60,8 +60,6 @@ function widgetView(DailyOperationsView $view): Testable
     return livewire(ListDailyOperations::class);
 }
 
-// Figures
-
 it('shows arrivals, departures, in-house and occupancy for today', function () {
     widgetStay(ReservationStatus::Confirmed, '2026-06-10', '2026-06-12');
     widgetStay(ReservationStatus::CheckedIn, '2026-06-08', '2026-06-10');
@@ -118,8 +116,6 @@ it('counts today in the property time zone', function () {
 
     expect(todayStats()[__('lodgekit::dashboard.stats.arrivals')])->toBe(1);
 });
-
-// Occupancy
 
 it('shows occupancy tonight as the share of units not withdrawn that are occupied', function () {
     $units = Unit::factory()->count(4)->create();
@@ -181,8 +177,6 @@ it('renders the widget', function () {
         ->assertSee(__('lodgekit::dashboard.stats.occupancy'));
 });
 
-// Visibility
-
 it('is hidden until the property is configured', function () {
     Property::query()->delete();
 
@@ -198,8 +192,6 @@ it('is hidden from staff who may not view reservations', function () {
 
     expect(TodayStatsWidget::canView())->toBeFalse();
 });
-
-// Registration by the plugin
 
 function widgetPanelWith(LodgekitPlugin $plugin): Panel
 {

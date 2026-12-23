@@ -29,6 +29,7 @@ use Symfony\Component\Console\Input\InputOption;
  * real use. Each stay is created and walked to its status at plausible
  * moments in the property's time zone (booked days ahead, checked in on the arrival day, checked out on the
  * departure day), never later than now. Actions are performed outside the panel and name no staff member.
+ * See ADR-0012.
  */
 final class DemoDataCommand extends Command
 {
@@ -96,7 +97,6 @@ final class DemoDataCommand extends Command
         [301, 2, 4, ReservationStatus::Pending, 1, 0],
     ];
 
-    /** Days before the arrival that a stay is booked. */
     private const int BOOKED_DAYS_AHEAD = 5;
 
     /** The hour of the day at which a no-show is marked, the day after the arrival. */
@@ -163,7 +163,6 @@ final class DemoDataCommand extends Command
 
     private function reservationsExist(): bool
     {
-        /** @var class-string<Reservation> $model */
         $model = ModelMap::resolve('reservation');
 
         return $model::query()->withoutGlobalScopes()->exists();

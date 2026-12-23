@@ -12,7 +12,8 @@ use Lodgekit\Filament\Resources\ReservationResource;
  * For pages and tables that show the reservation actions.
  *
  * A reservation can change under an open page (another tab, another member of staff) while its button is still on
- * screen. Filament then refuses to mount the now-hidden action without a word and simply re-renders; this says why.
+ * screen. Filament then refuses to mount the now-hidden action without a word and simply re-renders; this says why
+ * (ADR-0008).
  */
 trait ExplainsStaleReservationActions
 {

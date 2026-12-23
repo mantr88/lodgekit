@@ -71,7 +71,6 @@ final class Lodgekit
         }
 
         try {
-            /** @var Property */
             return $model::query()->create($data);
         } catch (UniqueConstraintViolationException) {
             throw PropertyAlreadyConfigured::make();
@@ -127,7 +126,6 @@ final class Lodgekit
      */
     public static function availability(): AvailabilityService
     {
-        /** @var AvailabilityService */
         return app(AvailabilityService::class);
     }
 
@@ -136,7 +134,6 @@ final class Lodgekit
      */
     public static function quote(): QuoteService
     {
-        /** @var QuoteService */
         return app(QuoteService::class);
     }
 
@@ -145,7 +142,6 @@ final class Lodgekit
      */
     public static function reservationActions(): ReservationActionService
     {
-        /** @var ReservationActionService */
         return app(ReservationActionService::class);
     }
 
@@ -173,12 +169,9 @@ final class Lodgekit
      */
     public static function createReservation(array $attributes, ?Model $createdBy = null): Reservation
     {
-        /** @var class-string<Reservation> $reservationModel */
         $reservationModel = ModelMap::resolve('reservation');
-        /** @var class-string<ReservationNight> $nightModel */
         $nightModel = ModelMap::resolve('reservation_night');
 
-        // 1-5. Unit, guest, dates and capacity
         [
             'unit' => $unit,
             'guest' => $guest,
@@ -189,7 +182,6 @@ final class Lodgekit
             'roomType' => $roomType,
         ] = self::resolveReservationDetails($attributes, refuseWithdrawnUnit: true);
 
-        // 6. Status
         $statusInput = $attributes['status'] ?? ReservationStatus::Confirmed;
         if ($statusInput instanceof ReservationStatus) {
             $status = $statusInput;
@@ -203,21 +195,16 @@ final class Lodgekit
             throw ValidationException::withMessages(['status' => (string) __('lodgekit::reservation.status_invalid')]);
         }
 
-        // 7. Nightly rate
         $nightlyRate = self::resolveNightlyRate($attributes, $roomType);
 
-        // 8. Created by
         $creator = $createdBy;
 
-        // 9. Generate calendar dates for nights (in ascending order)
         $nights = self::nightsBetween($arrival, $departure);
 
-        // 10. Friendly pre-check for availability
         if ($status->occupiesNights() && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure)) instanceof Reservation) {
             self::failUnavailableUnit($conflict, $nights);
         }
 
-        // 11. Transaction with reference retry
         $maxReferenceAttempts = 5;
         $attempt = 0;
 
@@ -226,8 +213,7 @@ final class Lodgekit
             $reference = self::drawFreeReference();
 
             try {
-                /** @var Reservation $reservation */
-                $reservation = DB::transaction(function () use (
+                return DB::transaction(function () use (
                     $reservationModel,
                     $nightModel,
                     $unit,
@@ -279,8 +265,6 @@ final class Lodgekit
 
                     return $res;
                 }, attempts: 5);
-
-                return $reservation;
             } catch (ReferenceCollisionException $e) {
                 if ($attempt >= $maxReferenceAttempts) {
                     throw ReferenceUnavailable::afterAttempts($maxReferenceAttempts, $e);
@@ -314,7 +298,6 @@ final class Lodgekit
      */
     public static function updateReservation(Reservation $reservation, array $attributes): Reservation
     {
-        /** @var class-string<ReservationNight> $nightModel */
         $nightModel = ModelMap::resolve('reservation_night');
 
         $editable = array_intersect_key($attributes, array_flip([
@@ -412,8 +395,6 @@ final class Lodgekit
     }
 
     /**
-     * Resolves and validates unit, guest, dates and party size of a reservation (GLOSSARY.md).
-     *
      * @param  array<string, mixed>  $attributes
      * @return array{unit: Unit, guest: Guest, arrival: CarbonImmutable, departure: CarbonImmutable, adults: int, children: int, roomType: RoomType}
      *
@@ -424,12 +405,9 @@ final class Lodgekit
     {
         $property = self::property();
 
-        /** @var class-string<Unit> $unitModel */
         $unitModel = ModelMap::resolve('unit');
-        /** @var class-string<Guest> $guestModel */
         $guestModel = ModelMap::resolve('guest');
 
-        // 1. Resolve unit
         $unitId = $attributes['unit_id'] ?? (($attributes['unit'] ?? null) instanceof Model ? $attributes['unit']->getKey() : null);
         /** @var Unit|null $unit */
         $unit = $unitId ? $unitModel::query()->with('roomType')->find($unitId) : null;
@@ -437,7 +415,6 @@ final class Lodgekit
             throw ValidationException::withMessages(['unit_id' => (string) __('lodgekit::reservation.unit_required')]);
         }
 
-        // 2. Resolve guest
         $guestId = $attributes['guest_id'] ?? (($attributes['guest'] ?? null) instanceof Model ? $attributes['guest']->getKey() : null);
         /** @var Guest|null $guest */
         $guest = $guestId ? $guestModel::query()->find($guestId) : null;
@@ -445,12 +422,10 @@ final class Lodgekit
             throw ValidationException::withMessages(['guest_id' => (string) __('lodgekit::reservation.guest_required')]);
         }
 
-        // 3. Unit withdrawn check
         if ($refuseWithdrawnUnit && $unit->isWithdrawn()) {
             throw ValidationException::withMessages(['unit_id' => (string) __('lodgekit::reservation.unit_withdrawn')]);
         }
 
-        // 4. Dates validation
         if (empty($attributes['arrival_date'])) {
             throw ValidationException::withMessages(['arrival_date' => (string) __('lodgekit::reservation.arrival_date_required')]);
         }
@@ -465,7 +440,6 @@ final class Lodgekit
             throw ValidationException::withMessages(['departure_date' => (string) __('lodgekit::reservation.departure_must_be_after_arrival')]);
         }
 
-        // 5. Capacity validation
         $adults = isset($attributes['adults']) ? (int) $attributes['adults'] : 1;
         $children = isset($attributes['children']) ? (int) $attributes['children'] : 0;
         $roomType = $unit->roomType;
@@ -545,7 +519,6 @@ final class Lodgekit
      */
     private static function drawFreeReference(): string
     {
-        /** @var class-string<Reservation> $reservationModel */
         $reservationModel = ModelMap::resolve('reservation');
 
         for ($i = 0; $i < 5; $i++) {
@@ -570,10 +543,8 @@ final class Lodgekit
         $conflictingNights = [];
 
         if ($conflictingReservation instanceof Reservation) {
-            /** @var class-string<ReservationNight> $nightModel */
             $nightModel = ModelMap::resolve('reservation_night');
 
-            /** @var list<string> $conflictingNights */
             $conflictingNights = $nightModel::query()
                 ->where('reservation_id', $conflictingReservation->id)
                 ->whereIn('night', $nights)

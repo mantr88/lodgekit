@@ -19,9 +19,6 @@ enum DailyOperationsView: string
     case InHouse = 'in-house';
     case Departures = 'departures';
 
-    /**
-     * The key of the view's labels in the translation files.
-     */
     public function translationKey(): string
     {
         return match ($this) {

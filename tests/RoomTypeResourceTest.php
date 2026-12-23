@@ -62,7 +62,6 @@ it('creates a room type and converts display price to minor units', function () 
         ->call('create')
         ->assertHasNoFormErrors();
 
-    /** @var RoomType $roomType */
     $roomType = RoomType::query()->where('name', 'Deluxe Suite')->first();
 
     expect($roomType)->not->toBeNull()

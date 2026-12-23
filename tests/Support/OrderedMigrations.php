@@ -12,7 +12,7 @@ use ReflectionMethod;
  * in the order of LodgekitServiceProvider::getMigrations() when they are
  * published. Laravel's migrator sorts a bare directory by file name instead,
  * which creates tables out of foreign-key order. SQLite does not mind; MySQL and
- * Postgres refuse. This helper gives tests the published order.
+ * Postgres refuse. This helper gives tests the published order (ADR-0011).
  */
 final class OrderedMigrations
 {
@@ -30,7 +30,6 @@ final class OrderedMigrations
 
         $provider = app()->getProvider(LodgekitServiceProvider::class);
 
-        /** @var array<int, string> $names */
         $names = (new ReflectionMethod($provider, 'getMigrations'))->invoke($provider);
 
         $directory = sys_get_temp_dir() . '/lodgekit_migrations_' . bin2hex(random_bytes(6));

@@ -49,7 +49,6 @@ use Lodgekit\ModelMap;
 use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationAction;
 use Lodgekit\Models\RoomType;
-use Lodgekit\Models\Unit;
 use Lodgekit\Support\Money;
 use Lodgekit\Support\Reference;
 use UnitEnum;
@@ -108,7 +107,7 @@ class ReservationResource extends Resource
      *
      * Overrides the responses, not `canDelete()` and `canDeleteAny()`: Filament's actions ask for the response, and
      * Filament routes only `canCreate()`, `canEdit()` and `canView()` overrides back into it. The `can*()` methods
-     * derive from the response.
+     * derive from the response (ADR-0007).
      */
     public static function getDeleteAuthorizationResponse(Model $record): Response
     {
@@ -504,10 +503,8 @@ class ReservationResource extends Resource
      */
     protected static function roomTypeOptions(): array
     {
-        /** @var class-string<RoomType> $model */
         $model = ModelMap::resolve('room_type');
 
-        /** @var array<int|string, string> */
         return $model::query()->orderBy('name')->pluck('name', 'id')->all();
     }
 
@@ -552,7 +549,8 @@ class ReservationResource extends Resource
      * The units the unit field accepts on submit: every unit of the chosen room type, not only the free ones.
      *
      * Filament would otherwise check the submitted unit against the free options and answer "The selected unit is
-     * invalid" when someone else took it after the form was opened. The overbooking guard then gives the real reason.
+     * invalid" when someone else took it after the form was opened. The overbooking guard then gives the real reason
+     * (ADR-0008).
      *
      * @return list<int|string>|null null (Filament's own check against the options) until a room type is chosen
      */
@@ -564,10 +562,8 @@ class ReservationResource extends Resource
             return null;
         }
 
-        /** @var class-string<Unit> $model */
         $model = ModelMap::resolve('unit');
 
-        /** @var list<int|string> */
         return $model::query()->where('room_type_id', $roomTypeId)->pluck('id')->all();
     }
 
@@ -594,7 +590,6 @@ class ReservationResource extends Resource
             return;
         }
 
-        /** @var class-string<RoomType> $model */
         $model = ModelMap::resolve('room_type');
         $roomType = $model::query()->find($roomTypeId);
 

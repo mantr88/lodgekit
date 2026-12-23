@@ -11,3 +11,5 @@ Base prices and nightly rates are stored as non-negative integers in the minor u
 
 - Stored amounts are meaningless without the property's currency, which is why the currency can no longer change once any reservation exists. Otherwise existing reservations would silently change their meaning.
 - Filament inputs and columns convert between minor units and display values through the one helper; nothing else formats money.
+- A nightly rate given to the PHP API must be a whole number. Casting would silently store "1234.56" as 1234, that is 12.34 instead of 1234.56.
+- The currency list is every ISO 4217 code ICU knows, including historical and fund codes: ICU offers no portable "currently in circulation" flag, and filtering by code prefix would drop real currencies (XOF, XAF, XCD, XPF). A host that wants a shorter list replaces the property model and its validation rules (ADR-0002).

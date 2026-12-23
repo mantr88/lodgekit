@@ -19,7 +19,7 @@ use Throwable;
  * stops before publishing anything, naming the tables, and reports what it published and what it skipped.
  *
  * The check lives in the install command only: a host that publishes with `vendor:publish` and runs
- * `migrate` itself bypasses it (the README tells it to keep the seven table names free).
+ * `migrate` itself bypasses it (the README tells it to keep the seven table names free). See ADR-0009.
  */
 final class InstallCommand extends BaseInstallCommand
 {

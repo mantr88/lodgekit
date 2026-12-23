@@ -70,8 +70,6 @@ it('translates labels in English and Ukrainian', function () {
         ->and(ReservationResource::statusLabel(ReservationStatus::NoShow))->toBe(__('lodgekit::reservation.status.no_show', locale: 'uk'));
 });
 
-// Create
-
 it('creates a reservation on a chosen free unit with the nightly rate in display units', function () {
     createTestProperty();
 
@@ -94,7 +92,6 @@ it('creates a reservation on a chosen free unit with the nightly rate in display
         ->call('create')
         ->assertHasNoFormErrors();
 
-    /** @var Reservation $reservation */
     $reservation = Reservation::query()->firstOrFail();
 
     expect($reservation->unit_id)->toBe($unit->id)
@@ -335,8 +332,6 @@ it('clears the chosen unit when it no longer fits the dates', function () {
         ->assertSet('data.unit_id', null);
 });
 
-// Edit
-
 it('edits the dates, party size and nightly rate of a reservation', function () {
     createTestProperty();
 
@@ -483,8 +478,6 @@ it('keeps a reservation on a withdrawn unit editable', function () {
     expect($reservation->fresh()->nightly_rate)->toBe(1000);
 });
 
-// View
-
 it('shows the reservation with its total on the view page', function () {
     createTestProperty();
 
@@ -501,8 +494,6 @@ it('shows the reservation with its total on the view page', function () {
         ->assertSee(ReservationResource::statusLabel(ReservationStatus::Confirmed))
         ->assertSee(Money::format(300000));
 });
-
-// List
 
 it('lists reference, guest, unit, dates, nights, status and total', function () {
     createTestProperty();
@@ -577,8 +568,6 @@ it('filters by the dates of the stay', function () {
         ->assertCanSeeTableRecords([$early, $middle, $late]);
 });
 
-// No delete
-
 it('has no delete action anywhere, whatever the host policy allows', function () {
     createTestProperty();
 
@@ -607,8 +596,6 @@ it('has no delete action anywhere, whatever the host policy allows', function ()
     livewire(ViewReservation::class, ['record' => $reservation->getKey()])
         ->assertActionDoesNotExist('delete');
 });
-
-// Deleting what a reservation refers to
 
 it('disables deleting a unit, a guest and a room type while a reservation refers to them, with an explanation', function () {
     createTestProperty();

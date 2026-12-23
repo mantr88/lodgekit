@@ -15,9 +15,6 @@ use Lodgekit\Filament\Resources\ReservationResource;
 use Lodgekit\Models\Reservation;
 use Lodgekit\Support\Money;
 
-/**
- * The guest's reservations, newest first, each linking to the reservation page.
- */
 class ReservationsRelationManager extends RelationManager
 {
     protected static string $relationship = 'reservations';

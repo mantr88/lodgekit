@@ -39,7 +39,6 @@ class RoomTypeResource extends Resource
 
     public static function getModel(): string
     {
-        /** @var class-string<RoomType> */
         return ModelMap::resolve('room_type');
     }
 

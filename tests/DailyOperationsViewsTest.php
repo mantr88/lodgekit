@@ -47,8 +47,6 @@ function dailyStay(ReservationStatus $status, string $arrival, string $departure
     ]);
 }
 
-// Authorization
-
 it('denies Filament create and delete actions in every view even when the host policy allows them', function (DailyOperationsView $view) {
     Gate::policy(Reservation::class, AllowAllPolicy::class);
 
@@ -59,8 +57,6 @@ it('denies Filament create and delete actions in every view even when the host p
         ->and($page->getDefaultActionAuthorizationResponse(CreateAction::make())?->denied())->toBeTrue()
         ->and($page->getDefaultActionAuthorizationResponse(DeleteBulkAction::make())?->denied())->toBeTrue();
 })->with(DailyOperationsView::cases());
-
-// Registration
 
 it('registers each view as a configuration of one resource in the panel', function () {
     $keys = collect(Filament::getCurrentPanel()->getResourceConfigurations())
@@ -82,8 +78,6 @@ it('redirects to property settings if the property is not configured', function 
     $this->get(DailyOperationsResource::getUrl('index', configuration: 'arrivals'))
         ->assertRedirect(PropertySettings::getUrl());
 });
-
-// Arrivals
 
 it('lists pending and confirmed reservations arriving today or earlier in Arrivals', function () {
     $today = dailyStay(ReservationStatus::Confirmed, '2026-06-10', '2026-06-12');
@@ -119,8 +113,6 @@ it('renders the overdue badge only on overdue rows', function () {
         ->and(substr_count($html, '>' . __('lodgekit::daily_operations.flags.overdue') . '</span>'))->toBe(1);
 });
 
-// In-house
-
 it('lists every checked-in reservation in In-house, whatever its dates', function () {
     $current = dailyStay(ReservationStatus::CheckedIn, '2026-06-09', '2026-06-12');
     $leavingToday = dailyStay(ReservationStatus::CheckedIn, '2026-06-08', '2026-06-10');
@@ -133,8 +125,6 @@ it('lists every checked-in reservation in In-house, whatever its dates', functio
         ->assertCanSeeTableRecords([$current, $leavingToday, $overdue, $early])
         ->assertCanNotSeeTableRecords([$confirmed, $checkedOut]);
 });
-
-// Departures
 
 it('lists checked-in reservations departing today or earlier in Departures', function () {
     $today = dailyStay(ReservationStatus::CheckedIn, '2026-06-08', '2026-06-10');
@@ -162,8 +152,6 @@ it('does not track overdue in In-house', function () {
         ->assertTableColumnDoesNotExist('overdue');
 });
 
-// Today in the property's time zone
-
 it('computes today in the property time zone', function () {
     // 23:30 UTC on 10 June is already 11 June in Kyiv
     $this->travelTo(CarbonImmutable::parse('2026-06-10 23:30:00', 'UTC'));
@@ -176,8 +164,6 @@ it('computes today in the property time zone', function () {
         ->assertCanNotSeeTableRecords([$arrivingTomorrowInKyiv])
         ->assertTableColumnStateSet('overdue', null, $arrivingTodayInKyiv);
 });
-
-// Withdrawn units
 
 it('flags reservations on a withdrawn unit in every view', function (DailyOperationsView $view, ReservationStatus $status) {
     $withdrawn = Reservation::factory()->status($status)->create([
@@ -201,8 +187,6 @@ it('flags reservations on a withdrawn unit in every view', function (DailyOperat
     'departures' => [DailyOperationsView::Departures, ReservationStatus::CheckedIn],
 ]);
 
-// Staff actions
-
 it('lets staff act on a reservation from the view', function () {
     $reservation = dailyStay(ReservationStatus::Confirmed, '2026-06-10', '2026-06-12');
 
@@ -219,8 +203,6 @@ it('links a row to the reservation page', function () {
     $this->get(DailyOperationsResource::getUrl('index', configuration: 'arrivals'))
         ->assertSee(ReservationResource::getUrl('view', ['record' => $reservation]), false);
 });
-
-// Configuration by the plugin
 
 function dailyPanelWith(LodgekitPlugin $plugin): Panel
 {

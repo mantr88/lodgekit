@@ -50,7 +50,6 @@ it('reports a unit is not free when an occupying reservation exists', function (
 
     $service = new AvailabilityService;
 
-    // Overlapping dates
     expect($service->isUnitFree($unit, '2026-06-12', '2026-06-14'))->toBeFalse()
         ->and($service->isUnitFree($unit, '2026-06-08', '2026-06-11'))->toBeFalse()
         ->and($service->isUnitFree($unit, '2026-06-14', '2026-06-18'))->toBeFalse();
@@ -97,13 +96,10 @@ it('covers one-night stays', function () {
 
     $service = new AvailabilityService;
 
-    // The single night itself is not free
     expect($service->isUnitFree($unit, '2026-06-10', '2026-06-11'))->toBeFalse();
 
-    // The night before is free (back-to-back 1-night stay)
     expect($service->isUnitFree($unit, '2026-06-09', '2026-06-10'))->toBeTrue();
 
-    // The night after is free (back-to-back 1-night stay)
     expect($service->isUnitFree($unit, '2026-06-11', '2026-06-12'))->toBeTrue();
 });
 
@@ -121,17 +117,14 @@ it('ignores Cancelled and No-show reservations for availability', function (Rese
 
     $service = new AvailabilityService;
 
-    // Initially occupied and not free
     expect($service->isUnitFree($unit, '2026-06-10', '2026-06-15'))->toBeFalse();
 
     // When cancelled or marked no-show, night rows are removed per ADR-0003
     $reservation->update(['status' => $status]);
     ReservationNight::query()->where('reservation_id', $reservation->id)->delete();
 
-    // Cancelled / NoShow reservations occupy no nights, so unit is free
     expect($service->isUnitFree($unit, '2026-06-10', '2026-06-15'))->toBeTrue();
 
-    // and unit is offered in freeUnits
     $free = $service->freeUnits($roomType, '2026-06-10', '2026-06-15', 2);
     expect($free->pluck('id')->all())->toContain($unit->id);
 })->with([
@@ -146,15 +139,12 @@ it('never offers withdrawn units', function () {
 
     $service = new AvailabilityService;
 
-    // isUnitFree returns false for withdrawn unit even with no reservations
     expect($service->isUnitFree($withdrawnUnit, '2026-06-10', '2026-06-15'))->toBeFalse();
     expect($service->isUnitFree($activeUnit, '2026-06-10', '2026-06-15'))->toBeTrue();
 
-    // freeUnits never returns withdrawn unit
     $freeUnits = $service->freeUnits($roomType, '2026-06-10', '2026-06-15', 2);
     expect($freeUnits->pluck('id')->all())->toBe([$activeUnit->id]);
 
-    // When withdrawn unit returns to sale, it becomes available
     $withdrawnUnit->returnToSale();
     expect($service->isUnitFree($withdrawnUnit, '2026-06-10', '2026-06-15'))->toBeTrue();
 
@@ -168,7 +158,6 @@ it('finds free units of a room type that fit party size for given dates', functi
     $unit2 = Unit::factory()->create(['room_type_id' => $roomType->id]);
     $guest = Guest::factory()->create();
 
-    // Book unit 1 for June 10-15
     Lodgekit::createReservation([
         'unit_id' => $unit1->id,
         'guest_id' => $guest->id,
@@ -178,7 +167,6 @@ it('finds free units of a room type that fit party size for given dates', functi
 
     $service = new AvailabilityService;
 
-    // During June 10-15, only unit 2 is free
     $free = $service->freeUnits($roomType, '2026-06-10', '2026-06-15', 2, 1);
     expect($free->pluck('id')->all())->toBe([$unit2->id]);
 
@@ -190,7 +178,6 @@ it('finds free units of a room type that fit party size for given dates', functi
     $exceedsOccupancy = $service->freeUnits($roomType, '2026-06-10', '2026-06-15', 2, 2);
     expect($exceedsOccupancy)->toBeEmpty();
 
-    // Both units are free after June 15
     $after = $service->freeUnits($roomType, '2026-06-15', '2026-06-20', 1);
     expect($after->pluck('id')->all())->toContain($unit1->id, $unit2->id);
 });

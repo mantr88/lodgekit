@@ -63,7 +63,6 @@ class AvailabilityService
         int $adults,
         int $children = 0,
     ): Collection {
-        /** @var class-string<Unit> $unitClass */
         $unitClass = ModelMap::resolve('unit');
 
         $roomTypeModel = $this->resolveRoomType($roomType);
@@ -74,13 +73,11 @@ class AvailabilityService
             return $unitClass::query()->whereRaw('1 = 0')->get();
         }
 
-        // Capacity check: room type must fit party size
         if ($adults < 1 || $adults > $roomTypeModel->max_adults || $children < 0 || ($adults + $children) > $roomTypeModel->max_occupancy) {
             /** @var Collection<int, Unit> */
             return $unitClass::query()->whereRaw('1 = 0')->get();
         }
 
-        /** @var class-string<ReservationNight> $nightModel */
         $nightModel = ModelMap::resolve('reservation_night');
 
         $occupiedUnitIds = $nightModel::query()
@@ -104,9 +101,7 @@ class AvailabilityService
      */
     public function occupancy(DateTimeInterface | string $night): Occupancy
     {
-        /** @var class-string<Unit> $unitClass */
         $unitClass = ModelMap::resolve('unit');
-        /** @var class-string<ReservationNight> $nightModel */
         $nightModel = ModelMap::resolve('reservation_night');
 
         $date = $this->parseDate($night, Lodgekit::property()->timezone)->toDateString();
@@ -142,7 +137,6 @@ class AvailabilityService
             return null;
         }
 
-        /** @var class-string<ReservationNight> $nightModel */
         $nightModel = ModelMap::resolve('reservation_night');
 
         $query = $nightModel::query()
@@ -162,8 +156,6 @@ class AvailabilityService
     }
 
     /**
-     * Resolves nights array for a date range in the property timezone.
-     *
      * @return list<string>
      *
      * @throws PropertyNotConfigured
@@ -193,9 +185,6 @@ class AvailabilityService
         return $nights;
     }
 
-    /**
-     * Parses a date input into CarbonImmutable at start of day in the property timezone.
-     */
     protected function parseDate(DateTimeInterface | string $date, string $timezone): CarbonImmutable
     {
         $formatted = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : $date;
@@ -203,9 +192,6 @@ class AvailabilityService
         return CarbonImmutable::parse($formatted, $timezone)->startOfDay();
     }
 
-    /**
-     * Resolves a Unit model instance.
-     */
     protected function resolveUnit(Unit | int $unit): ?Unit
     {
         if ($unit instanceof Unit) {
@@ -218,9 +204,6 @@ class AvailabilityService
         return $model::query()->find($unit);
     }
 
-    /**
-     * Resolves a RoomType model instance.
-     */
     protected function resolveRoomType(RoomType | int $roomType): ?RoomType
     {
         if ($roomType instanceof RoomType) {

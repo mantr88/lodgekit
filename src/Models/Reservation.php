@@ -73,7 +73,6 @@ class Reservation extends Model
     {
         $normalized = Reference::normalize($reference);
 
-        /** @var static|null */
         return static::query()->where('reference', $normalized)->first();
     }
 
@@ -136,7 +135,6 @@ class Reservation extends Model
      */
     public function latestAction(ReservationActionType $type): ?ReservationAction
     {
-        /** @var ReservationAction|null */
         return $this->actions()
             ->reorder()
             ->where('action', $type->value)

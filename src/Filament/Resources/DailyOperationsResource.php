@@ -29,7 +29,7 @@ use UnitEnum;
 
 /**
  * Arrivals, In-house and Departures (GLOSSARY.md): one configurable resource (Filament 5) registered
- * once per view, so each view has its own route, navigation item, label and query.
+ * once per view, so each view has its own route, navigation item, label and query (ADR-0008).
  */
 class DailyOperationsResource extends Resource
 {
@@ -51,9 +51,6 @@ class DailyOperationsResource extends Resource
         return ModelMap::resolve('reservation');
     }
 
-    /**
-     * The view of the configuration the resource is being used through.
-     */
     public static function view(): DailyOperationsView
     {
         $configuration = static::getConfiguration();
@@ -106,7 +103,7 @@ class DailyOperationsResource extends Resource
      * The views list reservations; creating and deleting them is for the reservations resource.
      *
      * Overrides the responses, not `canCreate()` and `canDeleteAny()`: Filament's actions ask for the response, and
-     * the `can*()` methods derive from it.
+     * the `can*()` methods derive from it (ADR-0007).
      */
     public static function getCreateAuthorizationResponse(): Response
     {
@@ -179,7 +176,7 @@ class DailyOperationsResource extends Resource
                 ...($view->tracksOverdue() ? [
                     TextColumn::make('overdue')
                         ->label(__('lodgekit::daily_operations.columns.overdue'))
-                        // A flag is true or null: Filament renders a badge for any non-blank state, and false is not blank
+                        // A flag is true or null: Filament renders a badge for any non-blank state, and false is not blank (ADR-0008)
                         ->state(fn (Reservation $record): ?bool => $view->isOverdue($record, $today) ?: null)
                         ->badge()
                         ->color('danger')
@@ -201,9 +198,6 @@ class DailyOperationsResource extends Resource
             ]);
     }
 
-    /**
-     * The label of the view: the one set on the plugin, or the translated default.
-     */
     protected static function label(): string
     {
         return LodgekitPlugin::get()->getDailyOperationsLabel(static::view());

@@ -7,3 +7,4 @@ Larger property-management systems reserve a room type and assign the unit later
 - Availability is checked per unit, never by counting units of a type.
 - A party taking two units holds two reservations; any grouping is a separate concept added later, not a change to reservations.
 - Moving a guest to another unit before check-in is an edit of the reservation; history of moves is not kept.
+- Withdrawing a unit does not freeze its reservations: one that stays on the withdrawn unit remains editable, while moving a reservation onto a withdrawn unit is refused.

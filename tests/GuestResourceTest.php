@@ -75,19 +75,16 @@ it('searches guests by name, email, and phone', function () {
         'phone' => '+380502222222',
     ]);
 
-    // Search by name
     livewire(ListGuests::class)
         ->searchTable('Alice')
         ->assertCanSeeTableRecords([$guest1])
         ->assertCanNotSeeTableRecords([$guest2]);
 
-    // Search by email
     livewire(ListGuests::class)
         ->searchTable('bob@example.com')
         ->assertCanSeeTableRecords([$guest2])
         ->assertCanNotSeeTableRecords([$guest1]);
 
-    // Search by phone
     livewire(ListGuests::class)
         ->searchTable('111111')
         ->assertCanSeeTableRecords([$guest1])
@@ -301,7 +298,6 @@ it('creates the replacement model when one is configured in the model map', func
         ->call('create')
         ->assertHasNoFormErrors();
 
-    /** @var class-string<Guest> $guestModel */
     $guestModel = ModelMap::resolve('guest');
     $created = $guestModel::query()->where('name', 'Custom Model Guest')->first();
 

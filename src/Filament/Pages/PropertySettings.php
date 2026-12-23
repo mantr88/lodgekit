@@ -154,7 +154,7 @@ class PropertySettings extends Page
 
     /**
      * Lodgekit defines no roles: when the host application has a policy for the
-     * property model it decides, otherwise every panel user may edit it.
+     * property model it decides, otherwise every panel user may edit it (ADR-0007).
      */
     public static function canAccess(): bool
     {
@@ -204,7 +204,7 @@ class PropertySettings extends Page
             'check_in_hour',
             'check_out_hour',
         ]) ?? [
-            // No time zone on purpose: app.timezone is usually UTC, which is almost never the property's own
+            // No time zone on purpose: app.timezone is usually UTC, which is almost never the property's own (ADR-0006)
             'check_in_hour' => self::DEFAULT_CHECK_IN_HOUR,
             'check_out_hour' => self::DEFAULT_CHECK_OUT_HOUR,
         ]);

@@ -48,8 +48,6 @@ function nightsOf(Reservation $reservation): array
         ->all();
 }
 
-// Transitions
-
 it('moves a reservation along its stay through reservation actions', function () {
     $reservation = stay(ReservationStatus::Pending);
 
@@ -166,8 +164,6 @@ it('refuses an action on a stale reservation whose status has already changed', 
     Lodgekit::performReservationAction($stale, ReservationActionType::Confirm);
 })->throws(ReservationActionNotAllowed::class);
 
-// Reopen
-
 it('reopens a cancelled or no-show reservation as confirmed and claims its nights again', function (ReservationStatus $status) {
     $reservation = stay($status);
 
@@ -192,8 +188,6 @@ it('refuses to reopen a reservation whose nights were taken meanwhile', function
         ->and(nightsOf($reservation))->toBe([])
         ->and(ReservationAction::query()->count())->toBe(0);
 });
-
-// Early check-in
 
 it('moves the arrival date to today on an early check-in', function () {
     $reservation = stay(ReservationStatus::Confirmed, '2026-06-12', '2026-06-14');
@@ -232,8 +226,6 @@ it('keeps the arrival date on a late check-in', function () {
 
     expect($reservation->fresh()->arrival_date->toDateString())->toBe('2026-06-08');
 });
-
-// Early check-out and undo
 
 it('sets the departure date to today on an early check-out and keeps the previous one', function () {
     $reservation = stay(ReservationStatus::CheckedIn, '2026-06-08', '2026-06-13');
@@ -362,8 +354,6 @@ it('keeps the reservation nights equal to its dates through every action', funct
         expect(nightsOf($fresh))->toBe($expected);
     }
 });
-
-// Action history
 
 it('records who performed which action and when', function () {
     $staff = TestUser::create(['name' => 'John Staff', 'email' => 'john@example.test', 'password' => 'secret']);

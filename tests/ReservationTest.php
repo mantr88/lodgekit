@@ -111,7 +111,6 @@ it('starts nightly rate as the room types base price and leaves it unchanged whe
 
     expect($reservation->nightly_rate)->toBe(80000);
 
-    // Update room type base price
     $roomType->update(['base_price' => 110000]);
 
     expect($reservation->fresh()->nightly_rate)->toBe(80000);
@@ -239,15 +238,12 @@ it('creates the replacement models through the domain entry point when configure
 it('allows property currency to change while no reservation exists, and refuses change once any reservation exists', function () {
     expect(Lodgekit::property()->isCurrencyLocked())->toBeFalse();
 
-    // Change currency while no reservation exists -> succeeds
     Lodgekit::updateProperty(['currency' => 'EUR']);
     expect(Lodgekit::property()->currency)->toBe('EUR');
 
-    // Create a reservation (Confirmed)
     $reservation = Reservation::factory()->create();
     expect(Lodgekit::property()->isCurrencyLocked())->toBeTrue();
 
-    // Now changing currency is refused
     expect(fn () => Lodgekit::updateProperty(['currency' => 'USD']))
         ->toThrow(ValidationException::class);
 });

@@ -22,7 +22,6 @@ it('returns base price times nights for a room type and dates in the property cu
     $roomType = RoomType::factory()->create(['base_price' => 150000]); // 1500.00 UAH
     $service = new QuoteService;
 
-    // June 1 to June 4 = 3 nights
     $quote = $service->quote($roomType, '2026-06-01', '2026-06-04');
 
     expect($quote)->toBeInstanceOf(Money::class)
@@ -35,7 +34,6 @@ it('covers one-night stays in quotes', function () {
     $roomType = RoomType::factory()->create(['base_price' => 85000]);
     $service = new QuoteService;
 
-    // 1-night stay
     $quote = $service->quote($roomType, '2026-06-01', '2026-06-02');
 
     expect($quote->minorUnits)->toBe(85000)
@@ -67,7 +65,7 @@ it('quotes in the property currency with proper decimal places', function (strin
     $roomType = RoomType::factory()->create(['base_price' => $basePrice]);
     $service = new QuoteService;
 
-    $quote = $service->quote($roomType, '2026-07-01', '2026-07-03'); // 2 nights
+    $quote = $service->quote($roomType, '2026-07-01', '2026-07-03');
 
     expect($quote->minorUnits)->toBe($expectedMinor)
         ->and($quote->currency)->toBe($currency)
@@ -93,10 +91,8 @@ it('accepts room type model or integer id', function () {
     $roomType = RoomType::factory()->create(['base_price' => 100000]);
     $service = new QuoteService;
 
-    // By RoomType model
     expect($service->quote($roomType, '2026-06-01', '2026-06-03')->minorUnits)->toBe(200000);
 
-    // By RoomType ID
     expect($service->quote($roomType->id, '2026-06-01', '2026-06-03')->minorUnits)->toBe(200000);
 });
 

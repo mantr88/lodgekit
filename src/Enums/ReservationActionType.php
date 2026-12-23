@@ -18,8 +18,6 @@ enum ReservationActionType: string
     case UndoCheckOut = 'undo_check_out';
 
     /**
-     * The statuses a reservation may be in for this action to be performed on it.
-     *
      * @return list<ReservationStatus>
      */
     public function fromStatuses(): array
@@ -33,9 +31,6 @@ enum ReservationActionType: string
         };
     }
 
-    /**
-     * The status the action leaves behind.
-     */
     public function toStatus(): ReservationStatus
     {
         return match ($this) {

@@ -12,7 +12,6 @@ use Lodgekit\Lodgekit;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\Guest;
 use Lodgekit\Models\Reservation;
-use Lodgekit\Models\ReservationNight;
 use Lodgekit\Models\Unit;
 use Lodgekit\Support\Reference;
 
@@ -68,7 +67,6 @@ class ReservationFactory extends Factory
     {
         return $this->afterCreating(function (Reservation $reservation): void {
             if ($reservation->status->occupiesNights()) {
-                /** @var class-string<ReservationNight> $nightModel */
                 $nightModel = ModelMap::resolve('reservation_night');
                 $arrival = $reservation->arrival_date;
                 $departure = $reservation->departure_date;

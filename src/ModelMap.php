@@ -27,7 +27,6 @@ final class ModelMap
     public static function defaults(): array
     {
         if (self::$defaults === null) {
-            /** @var array{models: array<string, class-string<Model>>} $config */
             $config = require __DIR__ . '/../config/lodgekit.php';
 
             self::$defaults = $config['models'];
@@ -51,7 +50,6 @@ final class ModelMap
     {
         $default = self::defaults()[$key] ?? throw UnknownModel::forKey($key);
 
-        /** @var class-string<Model> $configured */
         $configured = config('lodgekit.models.' . $key, $default);
 
         if ($configured !== $default && ! is_a($configured, $default, true)) {

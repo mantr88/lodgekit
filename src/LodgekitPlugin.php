@@ -54,10 +54,7 @@ class LodgekitPlugin implements Plugin
             ->widgets($this->dashboardWidgetClasses());
     }
 
-    public function boot(Panel $panel): void
-    {
-        //
-    }
+    public function boot(Panel $panel): void {}
 
     public function navigationGroup(string | UnitEnum | null $group): static
     {
@@ -195,8 +192,6 @@ class LodgekitPlugin implements Plugin
     }
 
     /**
-     * One configuration of the daily operations resource per enabled view.
-     *
      * @return list<ResourceConfiguration>
      */
     protected function dailyOperationsConfigurations(): array

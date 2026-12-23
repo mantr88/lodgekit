@@ -6,7 +6,6 @@ use Lodgekit\ModelMap;
 use Lodgekit\Models\RoomType;
 
 it('stores name, max adults, max occupancy and base price in minor units', function () {
-    /** @var RoomType $roomType */
     $roomType = RoomType::query()->create([
         'name' => 'Double Room',
         'max_adults' => 2,

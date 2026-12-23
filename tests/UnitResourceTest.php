@@ -80,7 +80,6 @@ it('creates a unit with name and room type', function () {
         ->call('create')
         ->assertHasNoFormErrors();
 
-    /** @var Unit $unit */
     $unit = Unit::query()->where('name', 'Room 201')->first();
 
     expect($unit)->not->toBeNull()

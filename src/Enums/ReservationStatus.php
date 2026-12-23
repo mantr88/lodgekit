@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Lodgekit\Enums;
 
-/**
- * The status of a reservation (GLOSSARY.md).
- */
 enum ReservationStatus: string
 {
     case Pending = 'pending';

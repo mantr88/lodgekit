@@ -33,7 +33,6 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
             'journal_mode' => 'wal',
         ]);
     } else {
-        /** @var array<string, mixed> $baseConfig */
         $baseConfig = config("database.connections.{$defaultConnection}");
         config()->set('database.connections.concurrency_test', $baseConfig);
     }
@@ -84,7 +83,6 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
         }
 
         if ($pid1 === 0) {
-            // Child 1
             DB::purge();
             DB::reconnect();
 
@@ -119,7 +117,6 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
         }
 
         if ($pid2 === 0) {
-            // Child 2
             DB::purge();
             DB::reconnect();
 
@@ -148,8 +145,7 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
             exit(0);
         }
 
-        // Parent releases both children
-        usleep(10000); // 10ms
+        usleep(10000);
         touch($barrier);
 
         pcntl_waitpid($pid1, $status1);
@@ -170,7 +166,6 @@ it('ensures exactly one of two simultaneous overlapping attempts succeeds', func
 
         expect([$result1, $result2])->toEqualCanonicalizing(['SUCCESS', 'REFUSED']);
 
-        // Verify in database: exactly 1 reservation exists and its nights are intact
         DB::purge();
         DB::reconnect();
 

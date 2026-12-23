@@ -44,6 +44,8 @@ If the project maintainer has any additional requirements, you will find them li
 
 - **Add tests!** - Your patch won't be accepted if it doesn't have tests.
 
+- **Comments say why, not what** - Explain what the code cannot show: a constraint, a workaround, a deliberate choice. The comment must make sense on its own; put longer reasoning in `docs/adr/` and mention the ADR after the reason. Docblocks on the public API are welcome.
+
 - **Document any change in behaviour** - Make sure the `README.md` and any other relevant documentation are kept up-to-date.
 
 - **Consider our release cycle** - We try to follow [SemVer v2.0.0](https://semver.org/). Randomly breaking public APIs is not an option.

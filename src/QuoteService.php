@@ -45,25 +45,18 @@ class QuoteService
         return Money::of($totalMinorUnits, $property->currency);
     }
 
-    /**
-     * Resolves a RoomType model instance.
-     */
     protected function resolveRoomType(RoomType | int $roomType): RoomType
     {
         if ($roomType instanceof RoomType) {
             return $roomType;
         }
 
-        /** @var class-string<RoomType> $model */
         $model = ModelMap::resolve('room_type');
 
         /** @var RoomType */
         return $model::query()->findOrFail($roomType);
     }
 
-    /**
-     * Parses a date input into CarbonImmutable at start of day in the property timezone.
-     */
     protected function parseDate(DateTimeInterface | string $date, string $timezone): CarbonImmutable
     {
         $formatted = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : $date;

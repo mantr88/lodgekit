@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('from_status');
             $table->string('to_status');
             // The staff member is a morph without a foreign key: null outside the panel, and the host
-            // application may delete the user later.
+            // application may delete the user later (ADR-0010).
             $table->nullableMorphs('staff');
             $table->timestamp('performed_at');
             $table->index(['reservation_id', 'performed_at']);

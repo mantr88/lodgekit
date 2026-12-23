@@ -41,11 +41,9 @@ class Unit extends Model
      */
     public static function validationRules(?int $ignoreId = null): array
     {
-        /** @var class-string<RoomType> $roomTypeClass */
         $roomTypeClass = ModelMap::resolve('room_type');
         $roomTypeTable = (new $roomTypeClass)->getTable();
 
-        /** @var class-string<Unit> $unitClass */
         $unitClass = ModelMap::resolve('unit');
         $unitTable = (new $unitClass)->getTable();
 
@@ -87,17 +85,11 @@ class Unit extends Model
         return $this->hasMany($model, 'unit_id');
     }
 
-    /**
-     * Whether the unit is currently withdrawn from sale.
-     */
     public function isWithdrawn(): bool
     {
         return (bool) $this->is_withdrawn;
     }
 
-    /**
-     * Take the unit off sale indefinitely.
-     */
     public function withdraw(): static
     {
         $this->is_withdrawn = true;
@@ -106,9 +98,6 @@ class Unit extends Model
         return $this;
     }
 
-    /**
-     * Return a withdrawn unit to sale.
-     */
     public function returnToSale(): static
     {
         $this->is_withdrawn = false;

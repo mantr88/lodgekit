@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('properties', function (Blueprint $table): void {
-            // The free edition holds exactly one property: its primary key can only be 1.
+            // The free edition holds exactly one property: its primary key can only be 1 (ADR-0006).
             $table->unsignedTinyInteger('id')->primary();
             $table->string('name');
             $table->string('address')->nullable();

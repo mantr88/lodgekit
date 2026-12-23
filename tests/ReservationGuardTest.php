@@ -263,10 +263,8 @@ it('does not conflict with Cancelled or No-show reservations', function (Reserva
         'status' => $status,
     ]);
 
-    // Cancelled and No-show have 0 night rows
     expect(ReservationNight::where('reservation_id', $first->id)->count())->toBe(0);
 
-    // Another reservation for the same nights succeeds
     $second = Lodgekit::createReservation([
         'unit_id' => $unit->id,
         'guest_id' => $guest2->id,

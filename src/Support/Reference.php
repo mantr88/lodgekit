@@ -13,9 +13,6 @@ final class Reference
 
     public const int LENGTH = 6;
 
-    /**
-     * Generates a random 6-character code using the allowed alphabet.
-     */
     public static function generate(): string
     {
         $max = strlen(self::CHARACTERS) - 1;
