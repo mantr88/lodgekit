@@ -85,6 +85,19 @@ class Unit extends Model
         return $this->hasMany($model, 'unit_id');
     }
 
+    /**
+     * The claimed nights of the unit, whether or not a reservation claims them.
+     *
+     * @return HasMany<ReservationNight, $this>
+     */
+    public function nights(): HasMany
+    {
+        /** @var class-string<ReservationNight> $model */
+        $model = ModelMap::resolve('reservation_night');
+
+        return $this->hasMany($model, 'unit_id');
+    }
+
     public function isWithdrawn(): bool
     {
         return (bool) $this->is_withdrawn;

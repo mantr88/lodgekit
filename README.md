@@ -18,6 +18,8 @@ A booking engine for small lodging properties (guest houses, mini-hotels) as a F
 - [Screenshots](#screenshots)
 - [Authorization and policies](#authorization-and-policies)
 - [PHP API](#php-api)
+- [Pricing](#pricing)
+- [Claiming a night without a reservation](#claiming-a-night-without-a-reservation)
 - [The model map](#the-model-map)
 - [Worked example: photos for room types](#worked-example-photos-for-room-types)
 - [Translations](#translations)
@@ -198,9 +200,12 @@ $total = Lodgekit::quote()->quote($roomType, '2027-07-10', '2027-07-14');   // M
 $total->minorUnits;     // 60000
 $total->display();      // "600.00"
 $total->formatted();    // "UAH 600.00" (formatted for the application locale)
+
+// The party size is optional; it matters only to an extension that prices by it
+Lodgekit::quote()->quote($roomType, '2027-07-10', '2027-07-14', adults: 2, children: 1);
 ```
 
-`$unit` and `$roomType` accept a model or an id. A departure date that is not after the arrival date throws `InvalidArgumentException`.
+`$unit` and `$roomType` accept a model or an id. A departure date that is not after the arrival date throws `InvalidArgumentException`. An extension may [price a stay differently](#pricing).
 
 ### Reservations
 
@@ -250,6 +255,116 @@ Lodgekit::performReservationAction($reservation, ReservationActionType::CheckIn,
 The staff member is optional: an action performed outside the panel, such as in a console command, names no one in the action history. Actions throw `ReservationActionNotAllowed` when the current status does not permit them, and `UnitNotAvailable` when Reopen, Undo check-out or an early check-in would claim nights that someone else holds.
 
 All of these resolve model classes through [the model map](#the-model-map), so they return your replacements.
+
+## Pricing
+
+A reservation's total is its nightly rate times its nights, and a quote is the room type's base price times the nights. A package that extends Lodgekit can price them differently by binding its own `Lodgekit\Contracts\ReservationPricing` in a service provider, without replacing any model:
+
+```php
+use Lodgekit\Contracts\ReservationPricing;
+
+$this->app->scoped(ReservationPricing::class, CustomPricing::class);
+```
+
+Bind it with `scoped()`, not `singleton()`: what your `load()` read must not outlive the request. Under Octane and in queue workers a singleton lives on into the next request or job and would answer with stale totals, while a scoped instance is dropped after each one.
+
+| Method                                                             | Lodgekit asks it                                                        |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `total($reservation)`                                              | for every total: `$reservation->total`, the lists and the view page     |
+| `load($reservations)`                                              | before a list asks for its totals, to read what they need in one go     |
+| `quote($roomType, $arrival, $departure, $adults, $children)`       | for `Lodgekit::quote()`; `$adults` is `null` when the caller gave none  |
+| `reservationSaved($change)`                                        | after a reservation is created, edited or acted on                      |
+
+All amounts are integers in minor units. `reservationSaved()` runs in the same transaction as the change: if it throws, nothing is saved. A deadlock reruns the transaction, so keep its side effects in the database. It receives a `Lodgekit\ReservationChange`:
+
+- `before` and `after`: the reservation before the change (`null` on creation) and after it.
+- `action`: the reservation action, or `null` for a creation or an edit. `isCreation()` and `isEdit()` tell these two apart. An early check-out is the Check-out action with an earlier departure date in `after`, not an edit; Undo check-out is an action of its own.
+- `attributes`: what the caller passed to `createReservation()` or `updateReservation()`, including keys Lodgekit does not know. It is empty for an action. The panel's forms pass Lodgekit's own fields and those of the [pricing section](#the-pricing-section).
+
+If your own code lists reservations and shows their totals, call `Lodgekit::pricing()->load($reservations)` first. Why a contract rather than the model map: [ADR-0015](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0015-pricing-through-a-contract-not-the-model-map.md).
+
+### The pricing section
+
+The pricing section of the reservation form and view can be replaced too, without replacing the resource. Bind your own `Lodgekit\Contracts\ReservationPricingSection` in a service provider:
+
+```php
+use Lodgekit\Contracts\ReservationPricingSection;
+
+$this->app->singleton(ReservationPricingSection::class, CustomPricingSection::class);
+```
+
+`form()` returns the section of the create and edit form, `infolist()` the section of the view page. To replace only one of them, extend `Lodgekit\Filament\NightlyRatePricingSection` and override that method. The same sections appear when you open `ReservationResource::form()` or `ReservationResource::infolist()` in a modal on a page of your own, where creating and editing must still go through `createReservation()` and `updateReservation()`.
+
+In a modal, wrap those calls in `ReservationResource::withFormErrors()` and give it the state path of the modal's form. A refusal then appears at its field, whether the unit was taken a moment earlier or your pricing threw a `ValidationException` keyed by the name of one of your fields. Without the wrapper staff see no message.
+
+```php
+use Filament\Actions\Action;
+use Filament\Actions\CreateAction;
+use Filament\Actions\EditAction;
+use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
+use Lodgekit\Filament\Resources\ReservationResource;
+use Lodgekit\Lodgekit;
+use Lodgekit\Models\Reservation;
+
+CreateAction::make()
+    ->model(ReservationResource::getModel())
+    ->schema(fn (Schema $schema): Schema => ReservationResource::form($schema))
+    ->using(fn (Action $action, array $data): Model => ReservationResource::withFormErrors(
+        fn (): Model => Lodgekit::createReservation($data, auth()->user()),
+        "mountedActions.{$action->getNestingIndex()}.data",
+    ));
+
+EditAction::make()
+    ->record($reservation)
+    ->schema(fn (Schema $schema): Schema => ReservationResource::form($schema))
+    ->using(fn (Action $action, Reservation $record, array $data): Model => ReservationResource::withFormErrors(
+        fn (): Model => Lodgekit::updateReservation($record, $data),
+        "mountedActions.{$action->getNestingIndex()}.data",
+    ));
+```
+
+In the form:
+
+- The fields of your section reach `reservationSaved()` in `attributes`. They are validated like any other field, so a `required()` one makes staff decide something before saving.
+- `Get` reads `room_type_id`, `unit_id`, `arrival_date`, `departure_date`, `adults` and `children`, and the section is rendered again when any of them changes.
+- The form is filled from the reservation's own attributes. A field that holds data of your own fills itself, for example with `afterStateHydrated()`.
+- When the room type changes, the form sets `nightly_rate` to its base price. A section without that field books new reservations at the base price and keeps the rate of existing ones.
+
+## Claiming a night without a reservation
+
+A package that extends Lodgekit can take a unit's night for a purpose of its own, such as maintenance. A claimed night and a reservation refuse each other, because both are rows of `reservation_nights`, where a unit and a night are unique.
+
+Lodgekit ships `reservation_id` as not null, so the extension makes it nullable in its own migration. That migration must run after Lodgekit's published ones:
+
+```php
+Schema::table('reservation_nights', function (Blueprint $table): void {
+    $table->unsignedBigInteger('reservation_id')->nullable()->change();
+});
+```
+
+Then it inserts one row per night, with `unit_id` and `night`. A unique violation means the night is taken:
+
+```php
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Lodgekit\ModelMap;
+
+$nightModel = ModelMap::resolve('reservation_night');
+
+try {
+    DB::transaction(fn () => $nightModel::query()->insert([
+        ['unit_id' => $unit->id, 'night' => '2027-07-10'],
+        ['unit_id' => $unit->id, 'night' => '2027-07-11'],
+    ]), attempts: 5);
+} catch (UniqueConstraintViolationException) {
+    // One of the nights is taken, so none was claimed
+}
+```
+
+- Write `night` as a `Y-m-d` string with `insert()`, in ascending order. `create()` would store a time too on SQLite, and such a row does not collide with a reservation's night.
+- The unit is not free on a claimed night, and a refused reservation or reservation action names the nights. The unit cannot be deleted while it has one. Occupancy counts reservations only.
+- To release a night, delete your row. Rows with a `reservation_id` belong to Lodgekit.
 
 ## The model map
 

@@ -22,6 +22,7 @@ return [
     ],
     'notifications' => [
         'cannot_delete_with_reservations' => 'Cannot delete a unit that has reservations.',
+        'cannot_delete_with_claimed_nights' => 'Cannot delete a unit that has claimed nights.',
     ],
     'actions' => [
         'withdraw' => 'Withdraw',

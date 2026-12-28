@@ -32,6 +32,7 @@ use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 use Lodgekit\Support\Money;
 use Lodgekit\Tests\Support\AllowAllPolicy;
+use Lodgekit\Tests\Support\ReservationModalsPage;
 use Lodgekit\Tests\Support\TestUser;
 
 use function Pest\Livewire\livewire;
@@ -291,7 +292,7 @@ it('only offers pending and confirmed as the status of a new reservation', funct
         ->assertFormFieldExists('status', fn (Select $field): bool => array_keys($field->getOptions()) === ['pending', 'confirmed']);
 });
 
-it('prefills the nightly rate from the quote when the room type is chosen', function () {
+it('prefills the nightly rate from the base price when the room type is chosen', function () {
     createTestProperty();
 
     $roomType = RoomType::factory()->create(['base_price' => 150000]);
@@ -445,6 +446,100 @@ it('shows a clear validation error on the unit when another reservation wins the
         ->assertSee($winner->reference);
 
     expect($reservation->fresh()->departure_date->toDateString())->toBe('2026-06-03');
+});
+
+it('shows the winner at the unit when a create modal on another page loses the race', function () {
+    createTestProperty();
+
+    $unit = Unit::factory()->create();
+    $winner = Reservation::factory()->create(['unit_id' => $unit->id, 'arrival_date' => '2026-06-02', 'departure_date' => '2026-06-04']);
+    app()->instance(AvailabilityService::class, staleAvailability());
+
+    livewire(ReservationModalsPage::class)
+        ->mountAction('create')
+        ->fillForm([
+            'guest_id' => Guest::factory()->create()->id,
+            'room_type_id' => $unit->room_type_id,
+            'arrival_date' => '2026-06-03',
+            'departure_date' => '2026-06-05',
+            'unit_id' => $unit->id,
+            'nightly_rate' => '100',
+        ])
+        ->callMountedAction()
+        ->assertHasFormErrors(['unit_id'])
+        ->assertMountedActionModalSee($winner->reference);
+
+    expect(Reservation::query()->count())->toBe(1);
+});
+
+it('shows the winner at the unit when an edit modal on another page loses the race', function () {
+    createTestProperty();
+
+    $unit = Unit::factory()->create();
+    $winner = Reservation::factory()->create(['unit_id' => $unit->id, 'arrival_date' => '2026-06-05', 'departure_date' => '2026-06-08']);
+    $reservation = Reservation::factory()->create(['unit_id' => $unit->id, 'arrival_date' => '2026-06-01', 'departure_date' => '2026-06-03']);
+    app()->instance(AvailabilityService::class, staleAvailability());
+
+    livewire(ReservationModalsPage::class, ['reservationId' => $reservation->id])
+        ->mountAction('edit')
+        ->fillForm(['departure_date' => '2026-06-06'])
+        ->callMountedAction()
+        ->assertHasFormErrors(['unit_id'])
+        ->assertMountedActionModalSee($winner->reference);
+
+    expect($reservation->fresh()->departure_date->toDateString())->toBe('2026-06-03');
+});
+
+// Filament builds the operation of a modal from the names of all mounted actions, so it is not "create" in these
+it('lets staff choose pending or confirmed in a create modal of any name', function (array $actions, ReservationStatus $status) {
+    createTestProperty();
+
+    $unit = Unit::factory()->create();
+    $onFile = Reservation::factory()->create();
+
+    livewire(ReservationModalsPage::class, ['reservationId' => $onFile->id])
+        ->mountAction($actions)
+        ->assertCount('mountedActions', count($actions))
+        ->assertFormFieldIsHidden('reference')
+        ->assertFormFieldEnabled('status')
+        ->assertFormFieldExists('status', fn (Select $field): bool => array_keys($field->getOptions()) === ['pending', 'confirmed'])
+        ->fillForm([
+            'guest_id' => Guest::factory()->create()->id,
+            'status' => $status->value,
+            'room_type_id' => $unit->room_type_id,
+            'arrival_date' => '2026-07-01',
+            'departure_date' => '2026-07-04',
+            'unit_id' => $unit->id,
+            'nightly_rate' => '100',
+        ])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        // The submitted modal is closed, and only the one below it, if any, stays open
+        ->assertCount('mountedActions', count($actions) - 1);
+
+    expect(Reservation::query()->whereKeyNot($onFile->id)->sole()->status)->toBe($status);
+})->with([
+    'a name of its own' => [['book']],
+    'nested in another action' => [['frontDesk', 'create']],
+])->with([ReservationStatus::Pending, ReservationStatus::Confirmed]);
+
+it('shows the reference and keeps the status read-only in an edit modal of any name', function () {
+    createTestProperty();
+
+    $reservation = Reservation::factory()->create();
+
+    livewire(ReservationModalsPage::class, ['reservationId' => $reservation->id])
+        ->mountAction('amend')
+        ->assertFormFieldIsVisible('reference')
+        ->assertSchemaStateSet(['reference' => $reservation->reference])
+        ->assertFormFieldDisabled('status')
+        ->assertFormFieldExists('status', fn (Select $field): bool => array_key_exists('cancelled', $field->getOptions()))
+        ->fillForm(['status' => 'cancelled', 'departure_date' => $reservation->departure_date->addDay()->toDateString()])
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    expect($reservation->fresh()->status)->toBe(ReservationStatus::Confirmed)
+        ->and($reservation->fresh()->departure_date->toDateString())->toBe($reservation->departure_date->addDay()->toDateString());
 });
 
 it('does not let staff change the status or the reference from the edit form', function () {

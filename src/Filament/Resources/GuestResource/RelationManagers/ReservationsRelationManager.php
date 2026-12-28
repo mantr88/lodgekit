@@ -27,7 +27,7 @@ class ReservationsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('unit'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => ReservationResource::loadPricing($query->with('unit')))
             ->defaultSort('arrival_date', 'desc')
             ->recordUrl(fn (Reservation $record): string => ReservationResource::getUrl('view', ['record' => $record]))
             ->emptyStateHeading(__('lodgekit::guest.reservations.empty'))

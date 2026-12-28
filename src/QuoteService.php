@@ -14,12 +14,15 @@ use Lodgekit\Support\Money;
 /**
  * Public PHP API: QuoteService (GLOSSARY.md, ADR-0004).
  *
- * Returns base price times nights for a room type and dates, in the property currency.
+ * Returns the price of a stay for a room type and dates, in the property currency.
  */
 class QuoteService
 {
     /**
-     * Returns base price times nights for a room type and dates, in the property currency (GLOSSARY.md, ADR-0004).
+     * Returns the price of a stay for a room type and dates, in the property currency, from the bound pricing
+     * contract: base price times nights without an extension (GLOSSARY.md, ADR-0004, ADR-0015).
+     *
+     * @param  int|null  $adults  null when the party size is not known
      *
      * @throws PropertyNotConfigured
      * @throws InvalidArgumentException
@@ -28,6 +31,8 @@ class QuoteService
         RoomType | int $roomType,
         DateTimeInterface | string $arrival,
         DateTimeInterface | string $departure,
+        ?int $adults = null,
+        int $children = 0,
     ): Money {
         $property = Lodgekit::property();
         $roomTypeModel = $this->resolveRoomType($roomType);
@@ -39,10 +44,10 @@ class QuoteService
             throw new InvalidArgumentException('Departure date must be after arrival date.');
         }
 
-        $nights = (int) $arrivalDate->diffInDays($departureDate);
-        $totalMinorUnits = $roomTypeModel->base_price * $nights;
-
-        return Money::of($totalMinorUnits, $property->currency);
+        return Money::of(
+            Lodgekit::pricing()->quote($roomTypeModel, $arrivalDate, $departureDate, $adults, $children),
+            $property->currency,
+        );
     }
 
     protected function resolveRoomType(RoomType | int $roomType): RoomType

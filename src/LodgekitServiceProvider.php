@@ -6,6 +6,9 @@ namespace Lodgekit;
 
 use Lodgekit\Console\DemoDataCommand;
 use Lodgekit\Console\InstallCommand;
+use Lodgekit\Contracts\ReservationPricing;
+use Lodgekit\Contracts\ReservationPricingSection;
+use Lodgekit\Filament\NightlyRatePricingSection;
 use Lodgekit\Support\CurrentProperty;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -39,6 +42,9 @@ class LodgekitServiceProvider extends PackageServiceProvider
         $this->app->singleton(AvailabilityService::class);
         $this->app->singleton(QuoteService::class);
         $this->app->singleton(ReservationActionService::class);
+        // Only if unbound: an extension's service provider may have registered before this one
+        $this->app->singletonIf(ReservationPricing::class, NightlyRatePricing::class);
+        $this->app->singletonIf(ReservationPricingSection::class, NightlyRatePricingSection::class);
     }
 
     /**

@@ -6,13 +6,16 @@ namespace Lodgekit;
 
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Lodgekit\Contracts\ReservationPricing;
 use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
+use Lodgekit\Exceptions\NightsAlreadyClaimed;
 use Lodgekit\Exceptions\PropertyAlreadyConfigured;
 use Lodgekit\Exceptions\PropertyNotConfigured;
 use Lodgekit\Exceptions\ReferenceCollisionException;
@@ -27,6 +30,7 @@ use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 use Lodgekit\Support\CurrentProperty;
 use Lodgekit\Support\Reference;
+use Throwable;
 
 /**
  * The public PHP entry point of the free edition.
@@ -138,6 +142,15 @@ final class Lodgekit
     }
 
     /**
+     * The bound pricing contract, which every total and quote comes from (ADR-0015). Before reading the totals
+     * of many reservations in a row, pass them to its load() so that an extension reads its data once.
+     */
+    public static function pricing(): ReservationPricing
+    {
+        return app(ReservationPricing::class);
+    }
+
+    /**
      * The reservation actions service: what may be done to a reservation next (GLOSSARY.md).
      */
     public static function reservationActions(): ReservationActionService
@@ -159,7 +172,8 @@ final class Lodgekit
     }
 
     /**
-     * Creates a reservation through the single domain entry point (GLOSSARY.md, ADR-0003).
+     * Creates a reservation through the single domain entry point (GLOSSARY.md, ADR-0003). The pricing
+     * contract receives the attributes as passed, including ones Lodgekit does not know (ADR-0015).
      *
      * @param  array<string, mixed>  $attributes
      *
@@ -170,7 +184,6 @@ final class Lodgekit
     public static function createReservation(array $attributes, ?Model $createdBy = null): Reservation
     {
         $reservationModel = ModelMap::resolve('reservation');
-        $nightModel = ModelMap::resolve('reservation_night');
 
         [
             'unit' => $unit,
@@ -201,8 +214,8 @@ final class Lodgekit
 
         $nights = self::nightsBetween($arrival, $departure);
 
-        if ($status->occupiesNights() && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure)) instanceof Reservation) {
-            self::failUnavailableUnit($conflict, $nights);
+        if ($status->occupiesNights()) {
+            self::refuseTakenNights($unit->id, $nights);
         }
 
         $maxReferenceAttempts = 5;
@@ -214,8 +227,8 @@ final class Lodgekit
 
             try {
                 return DB::transaction(function () use (
+                    $attributes,
                     $reservationModel,
-                    $nightModel,
                     $unit,
                     $guest,
                     $arrival,
@@ -252,16 +265,13 @@ final class Lodgekit
                     }
 
                     if ($status->occupiesNights()) {
-                        $nightRows = [];
-                        foreach ($nights as $nightDate) {
-                            $nightRows[] = [
-                                'reservation_id' => $res->id,
-                                'unit_id' => $unit->id,
-                                'night' => $nightDate,
-                            ];
-                        }
-                        $nightModel::query()->insert($nightRows);
+                        self::claimNights($res->id, $unit->id, $nights);
                     }
+
+                    self::pricing()->reservationSaved(new ReservationChange(
+                        after: $res->newQueryWithoutScopes()->findOrFail($res->getKey()),
+                        attributes: $attributes,
+                    ));
 
                     return $res;
                 }, attempts: 5);
@@ -271,16 +281,9 @@ final class Lodgekit
                 }
 
                 continue;
-            } catch (UniqueConstraintViolationException) {
+            } catch (NightsAlreadyClaimed) {
                 // Losing race caught outside transaction (ADR-0003)
-                /** @var ReservationNight|null $conflictingNight */
-                $conflictingNight = $nightModel::query()
-                    ->where('unit_id', $unit->id)
-                    ->whereIn('night', $nights)
-                    ->with('reservation')
-                    ->first();
-
-                self::failUnavailableUnit($conflictingNight?->reservation, $nights);
+                self::failLostRace($unit->id, $nights);
             }
         }
     }
@@ -288,7 +291,8 @@ final class Lodgekit
     /**
      * Edits a reservation's guest, unit, dates, party size or nightly rate through the same overbooking guard
      * as creation (GLOSSARY.md, ADR-0003). Attributes that are left out keep their current value. The Reference
-     * and the status never change here: statuses move only through reservation actions.
+     * and the status never change here: statuses move only through reservation actions. The pricing contract
+     * receives the attributes as passed, including ones Lodgekit does not know (ADR-0015).
      *
      * @param  array<string, mixed>  $attributes
      *
@@ -346,12 +350,23 @@ final class Lodgekit
             || $arrival->toDateString() !== $reservation->arrival_date->toDateString()
             || $departure->toDateString() !== $reservation->departure_date->toDateString();
 
-        if ($occupies && $nightsChanged && ($conflict = self::availability()->findConflictingReservation($unit, $arrival, $departure, $reservation)) instanceof Reservation) {
-            self::failUnavailableUnit($conflict, $nights);
+        if ($occupies && $nightsChanged) {
+            self::refuseTakenNights($unit->id, $nights, $reservation);
         }
 
+        // A rollback does not undo what was written to the model, and save() skips what it thinks is saved:
+        // without this, a retry after a deadlock would not write the row, and the caller would keep refused values
+        $attributesBefore = $reservation->getAttributes();
+        $originalBefore = $reservation->getRawOriginal();
+        $restore = fn (): Reservation => $reservation->setRawAttributes($originalBefore, true)->setRawAttributes($attributesBefore);
+
         try {
-            DB::transaction(function () use ($reservation, $nightModel, $unit, $guest, $arrival, $departure, $adults, $children, $nightlyRate, $nights, $occupies, $nightsChanged): void {
+            DB::transaction(function () use ($reservation, $attributes, $restore, $nightModel, $unit, $guest, $arrival, $departure, $adults, $children, $nightlyRate, $nights, $occupies, $nightsChanged): void {
+                $restore();
+
+                // The stored row, not the caller's model, which may be stale or already changed
+                $before = $reservation->newQueryWithoutScopes()->lockForUpdate()->findOrFail($reservation->getKey());
+
                 $reservation->unit_id = $unit->id;
                 $reservation->guest_id = $guest->id;
                 $reservation->arrival_date = $arrival;
@@ -361,34 +376,27 @@ final class Lodgekit
                 $reservation->nightly_rate = $nightlyRate;
                 $reservation->save();
 
-                if (! $occupies || ! $nightsChanged) {
-                    return;
+                if ($occupies && $nightsChanged) {
+                    $nightModel::query()->where('reservation_id', $reservation->id)->delete();
+
+                    self::claimNights($reservation->id, $unit->id, $nights);
                 }
 
-                $nightModel::query()->where('reservation_id', $reservation->id)->delete();
-
-                $nightModel::query()->insert(array_map(
-                    fn (string $night): array => [
-                        'reservation_id' => $reservation->id,
-                        'unit_id' => $unit->id,
-                        'night' => $night,
-                    ],
-                    $nights,
+                self::pricing()->reservationSaved(new ReservationChange(
+                    after: $reservation->newQueryWithoutScopes()->findOrFail($reservation->getKey()),
+                    before: $before,
+                    attributes: $attributes,
                 ));
             }, attempts: 5);
-        } catch (UniqueConstraintViolationException) {
+        } catch (NightsAlreadyClaimed) {
             // Losing race caught outside transaction (ADR-0003)
             $reservation->refresh();
 
-            /** @var ReservationNight|null $conflictingNight */
-            $conflictingNight = $nightModel::query()
-                ->where('unit_id', $unit->id)
-                ->whereIn('night', $nights)
-                ->where('reservation_id', '!=', $reservation->id)
-                ->with('reservation')
-                ->first();
+            self::failLostRace($unit->id, $nights, $reservation);
+        } catch (Throwable $exception) {
+            $restore();
 
-            self::failUnavailableUnit($conflictingNight?->reservation, $nights);
+            throw $exception;
         }
 
         return $reservation;
@@ -515,6 +523,33 @@ final class Lodgekit
     }
 
     /**
+     * Writes the night rows of a reservation, the overbooking guard (ADR-0003). Call it inside a transaction.
+     *
+     * @internal Shared with the reservation actions service.
+     *
+     * @param  list<string>  $nights
+     *
+     * @throws NightsAlreadyClaimed
+     */
+    public static function claimNights(int $reservationId, int $unitId, array $nights): void
+    {
+        $nightModel = ModelMap::resolve('reservation_night');
+
+        try {
+            $nightModel::query()->insert(array_map(
+                fn (string $night): array => [
+                    'reservation_id' => $reservationId,
+                    'unit_id' => $unitId,
+                    'night' => $night,
+                ],
+                $nights,
+            ));
+        } catch (UniqueConstraintViolationException $exception) {
+            throw new NightsAlreadyClaimed('Nights already claimed', 0, $exception);
+        }
+    }
+
+    /**
      * Draws an unused reference code, checking that it is free before transaction (GLOSSARY.md).
      */
     private static function drawFreeReference(): string
@@ -532,15 +567,72 @@ final class Lodgekit
     }
 
     /**
-     * Reports that a unit is not available for the requested nights (ADR-0003).
+     * The friendly pre-check before nights are written: refuses them when another reservation, or a claim without
+     * a reservation, already holds any (ADR-0003). The unique index on the night rows is the guarantee.
+     *
+     * @internal Shared with the reservation actions service.
+     *
+     * @param  non-empty-list<string>  $nights  Consecutive, ascending
+     *
+     * @throws UnitNotAvailable
+     */
+    public static function refuseTakenNights(int $unitId, array $nights, ?Reservation $ignore = null): void
+    {
+        $departure = CarbonImmutable::parse($nights[count($nights) - 1])->addDay();
+
+        $conflict = self::availability()->findConflictingReservation($unitId, $nights[0], $departure, $ignore);
+
+        if ($conflict instanceof Reservation) {
+            self::failUnavailableUnit($conflict, $nights);
+        }
+
+        $claimed = self::availability()->nightsClaimedWithoutReservation($unitId, $nights);
+
+        if ($claimed !== []) {
+            self::failUnavailableUnit(null, $claimed);
+        }
+    }
+
+    /**
+     * Refuses a write that the unique index on the night rows stopped, looking up what holds the nights now.
      *
      * @internal Shared with the reservation actions service.
      *
      * @param  list<string>  $nights
+     *
+     * @throws UnitNotAvailable
+     */
+    public static function failLostRace(int $unitId, array $nights, ?Reservation $ignore = null): never
+    {
+        $nightModel = ModelMap::resolve('reservation_night');
+
+        /** @var ReservationNight|null $conflictingNight */
+        $conflictingNight = $nightModel::query()
+            ->where('unit_id', $unitId)
+            ->whereIn('night', $nights)
+            ->whereNotNull('reservation_id')
+            ->when($ignore, fn (Builder $query, Reservation $reservation): Builder => $query->where('reservation_id', '!=', $reservation->id))
+            ->with('reservation')
+            ->first();
+
+        $conflict = $conflictingNight?->reservation;
+
+        self::failUnavailableUnit(
+            $conflict,
+            $conflict instanceof Reservation ? $nights : self::availability()->nightsClaimedWithoutReservation($unitId, $nights),
+        );
+    }
+
+    /**
+     * Reports that a unit is not available for the requested nights (ADR-0003).
+     *
+     * @internal Shared with the reservation actions service.
+     *
+     * @param  list<string>  $nights  The requested nights when a reservation conflicts, otherwise the claimed ones
      */
     public static function failUnavailableUnit(?Reservation $conflictingReservation, array $nights): never
     {
-        $conflictingNights = [];
+        $conflictingNights = $nights;
 
         if ($conflictingReservation instanceof Reservation) {
             $nightModel = ModelMap::resolve('reservation_night');
