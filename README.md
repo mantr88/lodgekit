@@ -6,7 +6,9 @@
 
 A booking engine for small lodging properties (guest houses, mini-hotels) as a Filament panel plugin: room types, units, guests, reservations with check-in and check-out, and a guarantee against double-booking a unit.
 
-![The dashboard with today's arrivals, departures, in-house guests and occupancy](docs/images/dashboard.png)
+![The dashboard with today's arrivals, departures, in-house guests and occupancy](https://raw.githubusercontent.com/mantr88/lodgekit/main/docs/images/dashboard.png)
+
+**[Try the live demo](https://demo.lodgekit.ap-dev.space)**: the login details are on the sign-in page.
 
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -94,13 +96,13 @@ The model map is **not** a plugin option: it lives in the package config, becaus
 
 ## Domain overview
 
-Lodgekit uses a fixed vocabulary, defined in [GLOSSARY.md](GLOSSARY.md). Read it before extending the plugin; the names in the code and in the UI follow it. In short:
+Lodgekit uses a fixed vocabulary, defined in [GLOSSARY.md](https://github.com/mantr88/lodgekit/blob/main/GLOSSARY.md). Read it before extending the plugin; the names in the code and in the UI follow it. In short:
 
 - A **property** is the one lodging business. It owns **room types** (a category such as "Double", with a max adults, a max occupancy and a base price), and through them **units** (room 102). A unit can be **withdrawn** from sale.
 - A **reservation** commits one **guest** to one specific unit for a continuous range of **nights**. The **arrival date** is the first night; the **departure date** is not a night, so a reservation may start on the day another leaves. A party that takes two units holds two reservations. Reservations are never deleted, only cancelled.
 - A reservation has a **status**: pending, confirmed, checked in, checked out, cancelled or no-show. The status changes only through a **reservation action** (Confirm, Check-in, Check-out, Cancel, Mark no-show, Reopen, Undo check-out), and every action is kept in the **action history**.
-- Money is stored as integer minor units in the property's single currency ([ADR-0004](docs/adr/0004-money-as-integer-minor-units.md)).
-- The overbooking guard is a database guarantee, not only a check: see [ADR-0003](docs/adr/0003-overbooking-guard-via-night-rows.md). Why a reservation always names a unit: [ADR-0001](docs/adr/0001-reservation-always-names-a-unit.md).
+- Money is stored as integer minor units in the property's single currency ([ADR-0004](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0004-money-as-integer-minor-units.md)).
+- The overbooking guard is a database guarantee, not only a check: see [ADR-0003](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0003-overbooking-guard-via-night-rows.md). Why a reservation always names a unit: [ADR-0001](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0001-reservation-always-names-a-unit.md).
 
 "Today" is always a date in the property's time zone.
 
@@ -110,15 +112,15 @@ Taken from the data that `php artisan lodgekit:demo` creates.
 
 **Reservations**
 
-![The reservations list with status badges and totals](docs/images/reservations.png)
+![The reservations list with status badges and totals](https://raw.githubusercontent.com/mantr88/lodgekit/main/docs/images/reservations.png)
 
 **Arrivals**, with an overdue arrival flagged
 
-![The Arrivals view](docs/images/arrivals.png)
+![The Arrivals view](https://raw.githubusercontent.com/mantr88/lodgekit/main/docs/images/arrivals.png)
 
 **A reservation**, with its stay, nightly rate, the actions that may be performed now, and the action history
 
-![A checked-in reservation with its action history](docs/images/reservation.png)
+![A checked-in reservation with its action history](https://raw.githubusercontent.com/mantr88/lodgekit/main/docs/images/reservation.png)
 
 ## Authorization and policies
 
@@ -267,7 +269,7 @@ Every Lodgekit model can be replaced by a class that **extends** it, to add fiel
 
 - You may list only the models you replace; the others keep their defaults.
 - A replacement that does not extend the model it replaces throws `InvalidModelReplacement`, so the domain rules of the original keep applying.
-- Lodgekit resolves classes through the map everywhere: relations, the Filament resources, the services, the factories and the demo command. The map lives in the config rather than on the plugin because models are used outside the panel too ([ADR-0002](docs/adr/0002-model-map-in-package-config.md)).
+- Lodgekit resolves classes through the map everywhere: relations, the Filament resources, the services, the factories and the demo command. The map lives in the config rather than on the plugin because models are used outside the panel too ([ADR-0002](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0002-model-map-in-package-config.md)).
 - The tables stay as Lodgekit created them. Add your own columns with your own migration, and keep the table name.
 - Override `validationRules()` on a replacement to add rules: `Lodgekit::createProperty()` and `updateProperty()` use the rules of the replacement.
 - The panel's resources show Lodgekit's own fields only. They have no hook for extra form fields, so a field you add is edited through a resource of your own (see the example below) or through code.
@@ -442,16 +444,16 @@ composer test:lint # Pint
 
 ## Changelog
 
-See [CHANGELOG](CHANGELOG.md).
+See [CHANGELOG](https://github.com/mantr88/lodgekit/blob/main/CHANGELOG.md).
 
 ## Contributing
 
-See [CONTRIBUTING](.github/CONTRIBUTING.md). Domain vocabulary is defined in [GLOSSARY.md](GLOSSARY.md); architectural decisions live in [docs/adr](docs/adr).
+See [CONTRIBUTING](https://github.com/mantr88/lodgekit/blob/main/.github/CONTRIBUTING.md). Domain vocabulary is defined in [GLOSSARY.md](https://github.com/mantr88/lodgekit/blob/main/GLOSSARY.md); architectural decisions live in [docs/adr](https://github.com/mantr88/lodgekit/tree/main/docs/adr).
 
 ## Security Vulnerabilities
 
-See [our security policy](.github/SECURITY.md).
+See [our security policy](https://github.com/mantr88/lodgekit/blob/main/.github/SECURITY.md).
 
 ## License
 
-The MIT License (MIT). See [License File](LICENSE.md).
+The MIT License (MIT). See [License File](https://github.com/mantr88/lodgekit/blob/main/LICENSE.md).
