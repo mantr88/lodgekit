@@ -18,6 +18,8 @@
 - [Скріншоти](#скріншоти)
 - [Авторизація та політики](#авторизація-та-політики)
 - [PHP API](#php-api)
+- [Ціноутворення](#ціноутворення)
+- [Зайняття ночі без бронювання](#зайняття-ночі-без-бронювання)
 - [Мапа моделей](#мапа-моделей)
 - [Приклад: фото для типів номерів](#приклад-фото-для-типів-номерів)
 - [Переклади](#переклади)
@@ -198,9 +200,12 @@ $total = Lodgekit::quote()->quote($roomType, '2027-07-10', '2027-07-14');   // M
 $total->minorUnits;     // 60000
 $total->display();      // "600.00"
 $total->formatted();    // "UAH 600.00" (форматується відповідно до локалі застосунку)
+
+// Кількість осіб необов'язкова; вона важлива лише для розширення, що враховує її в ціні
+Lodgekit::quote()->quote($roomType, '2027-07-10', '2027-07-14', adults: 2, children: 1);
 ```
 
-`$unit` і `$roomType` приймають модель або id. Дата виїзду, не пізніша за дату заїзду, викидає `InvalidArgumentException`.
+`$unit` і `$roomType` приймають модель або id. Дата виїзду, не пізніша за дату заїзду, викидає `InvalidArgumentException`. Розширення може [рахувати вартість проживання інакше](#ціноутворення).
 
 ### Бронювання
 
@@ -250,6 +255,116 @@ Lodgekit::performReservationAction($reservation, ReservationActionType::CheckIn,
 Співробітник необов'язковий: дія, виконана поза панеллю, наприклад у консольній команді, нікого не вказує в історії дій. Дії викидають `ReservationActionNotAllowed`, коли поточний статус їх не дозволяє, і `UnitNotAvailable`, коли «Відновити», «Скасувати виселення» або раннє заселення займають ночі, які вже утримує хтось інший.
 
 Усі ці методи визначають класи моделей через [мапу моделей](#мапа-моделей), тож повертають ваші заміни.
+
+## Ціноутворення
+
+Сума бронювання — це ціна за ніч, помножена на кількість ночей, а розрахунок вартості — базова ціна типу номера, помножена на кількість ночей. Пакет, що розширює Lodgekit, може рахувати їх інакше: для цього він прив'язує власну реалізацію `Lodgekit\Contracts\ReservationPricing` у сервіс-провайдері, не замінюючи жодної моделі:
+
+```php
+use Lodgekit\Contracts\ReservationPricing;
+
+$this->app->scoped(ReservationPricing::class, CustomPricing::class);
+```
+
+Прив'язуйте через `scoped()`, а не `singleton()`: те, що прочитав ваш `load()`, не повинно пережити запит. В Octane та у воркерах черги singleton доживає до наступного запиту чи джоби й віддавав би застарілі суми, а scoped-екземпляр відкидається після кожного з них.
+
+| Метод                                                              | Коли Lodgekit його викликає                                                      |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `total($reservation)`                                              | для кожної суми: `$reservation->total`, списки та сторінка перегляду             |
+| `load($reservations)`                                              | перш ніж список запитає свої суми, щоб прочитати все потрібне за один раз        |
+| `quote($roomType, $arrival, $departure, $adults, $children)`       | для `Lodgekit::quote()`; `$adults` дорівнює `null`, якщо його не передали        |
+| `reservationSaved($change)`                                        | після створення бронювання, його редагування або дії з ним                       |
+
+Усі суми — цілі числа в мінорних одиницях. `reservationSaved()` виконується в тій самій транзакції, що й зміна: якщо він викидає виняток, не зберігається нічого. Після deadlock транзакція виконується повторно, тому всі його побічні ефекти мають залишатися в базі даних. Метод отримує `Lodgekit\ReservationChange`:
+
+- `before` і `after`: бронювання до зміни (`null` під час створення) та після неї.
+- `action`: дія з бронюванням або `null` для створення чи редагування. Ці два випадки розрізняють `isCreation()` та `isEdit()`. Ранній виїзд — це дія «Виселити» з ранішою датою виїзду в `after`, а не редагування; «Скасувати виселення» — окрема дія.
+- `attributes`: те, що викликач передав у `createReservation()` або `updateReservation()`, разом із ключами, яких Lodgekit не знає. Для дії масив порожній. Форми панелі передають власні поля Lodgekit і поля [секції ціноутворення](#секція-ціноутворення).
+
+Якщо ваш власний код виводить список бронювань із сумами, спершу викличте `Lodgekit::pricing()->load($reservations)`. Чому контракт, а не мапа моделей: [ADR-0015](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0015-pricing-through-a-contract-not-the-model-map.md).
+
+### Секція ціноутворення
+
+Секцію ціноутворення у формі та перегляді бронювання теж можна замінити, не замінюючи ресурс. Прив'яжіть власну реалізацію `Lodgekit\Contracts\ReservationPricingSection` у сервіс-провайдері:
+
+```php
+use Lodgekit\Contracts\ReservationPricingSection;
+
+$this->app->singleton(ReservationPricingSection::class, CustomPricingSection::class);
+```
+
+`form()` повертає секцію форми створення та редагування, `infolist()` — секцію сторінки перегляду. Щоб замінити лише одну з них, успадкуйте `Lodgekit\Filament\NightlyRatePricingSection` і перевизначте відповідний метод. Ті самі секції з'являються, коли ви відкриваєте `ReservationResource::form()` чи `ReservationResource::infolist()` у модальному вікні на власній сторінці; створення та редагування там усе одно мають іти через `createReservation()` і `updateReservation()`.
+
+У модальному вікні обгорніть ці виклики в `ReservationResource::withFormErrors()` і передайте їй state path форми модального вікна. Тоді відмова з'явиться біля свого поля — і коли юніт щойно зайняли, і коли ваше ціноутворення викинуло `ValidationException` з ключем, що дорівнює назві одного з ваших полів. Без обгортки персонал не побачить жодного повідомлення.
+
+```php
+use Filament\Actions\Action;
+use Filament\Actions\CreateAction;
+use Filament\Actions\EditAction;
+use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
+use Lodgekit\Filament\Resources\ReservationResource;
+use Lodgekit\Lodgekit;
+use Lodgekit\Models\Reservation;
+
+CreateAction::make()
+    ->model(ReservationResource::getModel())
+    ->schema(fn (Schema $schema): Schema => ReservationResource::form($schema))
+    ->using(fn (Action $action, array $data): Model => ReservationResource::withFormErrors(
+        fn (): Model => Lodgekit::createReservation($data, auth()->user()),
+        "mountedActions.{$action->getNestingIndex()}.data",
+    ));
+
+EditAction::make()
+    ->record($reservation)
+    ->schema(fn (Schema $schema): Schema => ReservationResource::form($schema))
+    ->using(fn (Action $action, Reservation $record, array $data): Model => ReservationResource::withFormErrors(
+        fn (): Model => Lodgekit::updateReservation($record, $data),
+        "mountedActions.{$action->getNestingIndex()}.data",
+    ));
+```
+
+У формі:
+
+- Поля вашої секції потрапляють у `reservationSaved()` через `attributes`. Вони перевіряються, як будь-яке інше поле, тож поле з `required()` змушує співробітника щось вирішити перед збереженням.
+- `Get` читає `room_type_id`, `unit_id`, `arrival_date`, `departure_date`, `adults` і `children`, а секція перемальовується, коли будь-яке з них змінюється.
+- Форма заповнюється власними атрибутами бронювання. Поле з вашими даними заповнює себе саме, наприклад через `afterStateHydrated()`.
+- Коли змінюється тип номера, форма записує в `nightly_rate` його базову ціну. Секція без такого поля створює нові бронювання за базовою ціною, а в наявних зберігає їхню ціну.
+
+## Зайняття ночі без бронювання
+
+Пакет, що розширює Lodgekit, може зайняти ніч юніта з власною метою, наприклад під ремонт. Зайнята ніч і бронювання не пускають одне одного, бо обидва є рядками `reservation_nights`, де пара «юніт і ніч» унікальна.
+
+Lodgekit постачає `reservation_id` як not null, тому розширення робить колонку nullable власною міграцією. Ця міграція має виконуватися після опублікованих міграцій Lodgekit:
+
+```php
+Schema::table('reservation_nights', function (Blueprint $table): void {
+    $table->unsignedBigInteger('reservation_id')->nullable()->change();
+});
+```
+
+Далі воно вставляє по рядку на кожну ніч з `unit_id` та `night`. Порушення унікальності означає, що ніч уже зайнята:
+
+```php
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Lodgekit\ModelMap;
+
+$nightModel = ModelMap::resolve('reservation_night');
+
+try {
+    DB::transaction(fn () => $nightModel::query()->insert([
+        ['unit_id' => $unit->id, 'night' => '2027-07-10'],
+        ['unit_id' => $unit->id, 'night' => '2027-07-11'],
+    ]), attempts: 5);
+} catch (UniqueConstraintViolationException) {
+    // Одна з ночей зайнята, тож не зайнято жодної
+}
+```
+
+- Записуйте `night` рядком `Y-m-d` через `insert()`, за зростанням дат. `create()` на SQLite зберіг би ще й час, і такий рядок не зіткнувся б із ніччю бронювання.
+- У зайняту ніч юніт не вільний, а відмова в бронюванні чи дії з ним називає ці ночі. Доки юніт має таку ніч, його не можна видалити. Завантаження враховує лише бронювання.
+- Щоб звільнити ніч, видаліть свій рядок. Рядки з `reservation_id` належать Lodgekit.
 
 ## Мапа моделей
 

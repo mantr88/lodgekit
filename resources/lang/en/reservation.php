@@ -15,6 +15,7 @@ return [
     'nightly_rate_integer' => 'Nightly rate must be a whole number of minor units (for example 15000 for 150.00).',
     'status_invalid' => 'A reservation can only be created with Pending or Confirmed status.',
     'unit_not_available' => 'The unit is not available for these nights.',
+    'unit_not_available_on_nights' => 'The unit is not available for these nights (already taken on :nights).',
     'unit_not_available_with_conflict' => 'The unit is not available for these nights (conflicts with reservation :reference on :nights).',
     'action_not_allowed' => 'The action “:action” cannot be performed on a reservation that is :status.',
     'action_done' => '“:action” done.',

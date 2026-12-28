@@ -23,22 +23,6 @@ class EditReservation extends EditRecord
     }
 
     /**
-     * The room type is derived from the unit, so it is only a helper for choosing a unit.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    protected function mutateFormDataBeforeFill(array $data): array
-    {
-        /** @var Reservation $reservation */
-        $reservation = $this->getRecord();
-
-        $data['room_type_id'] = $reservation->unit->room_type_id;
-
-        return $data;
-    }
-
-    /**
      * Edits go through the same guard as creation (ADR-0003).
      *
      * @param  array<string, mixed>  $data

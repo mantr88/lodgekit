@@ -31,9 +31,11 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Lodgekit\Contracts\ReservationPricingSection;
 use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
 use Lodgekit\Exceptions\ReservationActionNotAllowed;
@@ -129,7 +131,7 @@ class ReservationResource extends Resource
                             ->label(__('lodgekit::reservation.fields.reference'))
                             ->disabled()
                             ->dehydrated(false)
-                            ->visibleOn('edit'),
+                            ->visible(fn (?Model $record): bool => static::isSavedReservation($record)),
                         Select::make('guest_id')
                             ->label(__('lodgekit::reservation.fields.guest'))
                             ->relationship('guest', 'name')
@@ -152,12 +154,12 @@ class ReservationResource extends Resource
                             ]),
                         Select::make('status')
                             ->label(__('lodgekit::reservation.fields.status'))
-                            ->options(fn (string $operation): array => static::statusOptions($operation === 'create'))
+                            ->options(fn (?Model $record): array => static::statusOptions(! static::isSavedReservation($record)))
                             ->default(ReservationStatus::Confirmed->value)
                             ->required()
                             ->selectablePlaceholder(false)
-                            ->disabled(fn (string $operation): bool => $operation !== 'create')
-                            ->dehydrated(fn (string $operation): bool => $operation === 'create'),
+                            ->disabled(fn (?Model $record): bool => static::isSavedReservation($record))
+                            ->dehydrated(fn (?Model $record): bool => ! static::isSavedReservation($record)),
                     ])
                     ->columns(2),
                 Section::make(__('lodgekit::reservation.sections.stay'))
@@ -169,6 +171,13 @@ class ReservationResource extends Resource
                             ->searchable()
                             ->live()
                             ->dehydrated(false)
+                            // The room type is derived from the unit, so no attribute of the reservation fills it.
+                            // Filled here and not by the edit page, as the form is also opened in modals.
+                            ->afterStateHydrated(function (Select $component, ?Model $record): void {
+                                if (static::isSavedReservation($record)) {
+                                    $component->state($record->unit->room_type_id);
+                                }
+                            })
                             ->afterStateUpdated(function (Get $get, Set $set): void {
                                 $set('unit_id', null);
                                 static::prefillNightlyRate($get, $set);
@@ -206,21 +215,13 @@ class ReservationResource extends Resource
                             ->in(static::unitsOfChosenRoomType(...))
                             ->required()
                             ->searchable()
+                            // So that a replaced pricing section sees the choice
+                            ->live()
                             ->helperText(__('lodgekit::reservation.helpers.unit'))
                             ->noOptionsMessage(__('lodgekit::reservation.helpers.no_free_units')),
                     ])
                     ->columns(2),
-                Section::make(__('lodgekit::reservation.sections.pricing'))
-                    ->schema([
-                        TextInput::make('nightly_rate')
-                            ->label(__('lodgekit::reservation.fields.nightly_rate'))
-                            ->required()
-                            ->numeric()
-                            ->minValue(0)
-                            ->prefix(fn (): ?string => Lodgekit::findProperty()?->currency)
-                            ->formatStateUsing(fn (int | float | string | null $state): ?string => is_numeric($state) ? Money::toDisplay((int) $state) : $state)
-                            ->dehydrateStateUsing(fn ($state): ?int => filled($state) ? Money::toMinor($state) : null),
-                    ]),
+                app(ReservationPricingSection::class)->form(),
             ]);
     }
 
@@ -270,16 +271,7 @@ class ReservationResource extends Resource
                             ->visible(fn (Reservation $record): bool => $record->checkedOutAt() instanceof CarbonImmutable),
                     ])
                     ->columns(3),
-                Section::make(__('lodgekit::reservation.sections.pricing'))
-                    ->schema([
-                        TextEntry::make('nightly_rate')
-                            ->label(__('lodgekit::reservation.fields.nightly_rate'))
-                            ->formatStateUsing(fn (int $state): string => Money::format($state)),
-                        TextEntry::make('total')
-                            ->label(__('lodgekit::reservation.fields.total'))
-                            ->formatStateUsing(fn (int $state): string => Money::format($state)),
-                    ])
-                    ->columns(2),
+                app(ReservationPricingSection::class)->infolist(),
                 Section::make(__('lodgekit::reservation.sections.history'))
                     ->schema([
                         RepeatableEntry::make('actions')
@@ -306,7 +298,8 @@ class ReservationResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['guest', 'unit']))
+            // The action history is what tells whether a row's check-out can be undone
+            ->modifyQueryUsing(fn (Builder $query): Builder => static::loadPricing($query->with(['guest', 'unit', 'actions'])))
             ->defaultSort('arrival_date', 'desc')
             ->columns([
                 TextColumn::make('reference')
@@ -367,6 +360,23 @@ class ReservationResource extends Resource
                 ActionGroup::make(static::reservationActions())
                     ->label(__('lodgekit::reservation.actions.group')),
             ]);
+    }
+
+    /**
+     * Lets the pricing contract load what the totals of a list need for all its rows at once, so that the
+     * number of queries does not grow with the rows (ADR-0015).
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public static function loadPricing(Builder $query): Builder
+    {
+        return $query->afterQuery(function (mixed $records): void {
+            // A pluck() on the same query also ends here, with values instead of reservations
+            if ($records instanceof Collection && $records->isNotEmpty()) {
+                Lodgekit::pricing()->load($records);
+            }
+        });
     }
 
     /**
@@ -442,6 +452,9 @@ class ReservationResource extends Resource
      * Runs a create or edit step and shows the domain's refusals, such as a lost race for a unit,
      * as validation errors on the form fields.
      *
+     * The state path is where the form keeps its fields: `data` on the pages of this resource,
+     * `mountedActions.{$action->getNestingIndex()}.data` in the modal of an action.
+     *
      * @template T
      *
      * @param  Closure(): T  $callback
@@ -449,7 +462,7 @@ class ReservationResource extends Resource
      *
      * @throws ValidationException
      */
-    public static function withFormErrors(Closure $callback): mixed
+    public static function withFormErrors(Closure $callback, string $statePath = 'data'): mixed
     {
         try {
             return $callback();
@@ -457,7 +470,7 @@ class ReservationResource extends Resource
             $messages = [];
 
             foreach ($exception->errors() as $field => $fieldMessages) {
-                $messages['data.' . $field] = $fieldMessages;
+                $messages[$statePath . '.' . $field] = $fieldMessages;
             }
 
             throw ValidationException::withMessages($messages);
@@ -499,6 +512,17 @@ class ReservationResource extends Resource
     }
 
     /**
+     * Whether the form is about a reservation that exists, rather than a new one. Not told by the operation: a modal
+     * builds it from the names of all mounted actions, so it can be neither "create" nor "edit" (ADR-0008).
+     *
+     * @phpstan-assert-if-true Reservation $record
+     */
+    protected static function isSavedReservation(?Model $record): bool
+    {
+        return $record instanceof Reservation && $record->exists;
+    }
+
+    /**
      * @return array<int|string, string>
      */
     protected static function roomTypeOptions(): array
@@ -530,14 +554,17 @@ class ReservationResource extends Resource
         $units = Lodgekit::availability()->freeUnits((int) $roomTypeId, $arrival, $departure, $adults, $children);
         $options = $units->pluck('name', 'id')->all();
 
-        if ($record instanceof Reservation && (int) $record->unit->room_type_id === (int) $roomTypeId && ! array_key_exists($record->unit_id, $options)) {
+        if (static::isSavedReservation($record) && (int) $record->unit->room_type_id === (int) $roomTypeId && ! array_key_exists($record->unit_id, $options)) {
             $roomType = $record->unit->roomType;
             $fits = $adults >= 1
                 && $adults <= $roomType->max_adults
                 && $children >= 0
                 && $adults + $children <= $roomType->max_occupancy;
 
-            if ($fits && ! Lodgekit::availability()->findConflictingReservation($record->unit, $arrival, $departure, $record) instanceof Reservation) {
+            if ($fits
+                && ! Lodgekit::availability()->findConflictingReservation($record->unit, $arrival, $departure, $record) instanceof Reservation
+                && Lodgekit::availability()->nightsClaimedWithoutReservation($record->unit, Lodgekit::nightsBetween($arrival, $departure)) === []
+            ) {
                 $options[$record->unit_id] = $record->unit->name;
             }
         }
@@ -580,7 +607,8 @@ class ReservationResource extends Resource
     }
 
     /**
-     * Prefills the nightly rate from the quote for the room type (and dates, once chosen), as a display value.
+     * Prefills the nightly rate with the base price of the room type, as a display value. Not from a quote: an
+     * extension may price a stay so that it does not divide evenly by its nights (ADR-0015).
      */
     protected static function prefillNightlyRate(Get $get, Set $set): void
     {
@@ -597,16 +625,7 @@ class ReservationResource extends Resource
             return;
         }
 
-        $minorUnits = $roomType->base_price;
-        $range = static::chosenRange($get);
-
-        if ($range !== null) {
-            [$arrival, $departure] = $range;
-            $nights = (int) $arrival->diffInDays($departure);
-            $minorUnits = intdiv(Lodgekit::quote()->quote($roomType, $arrival, $departure)->minorUnits, $nights);
-        }
-
-        $set('nightly_rate', Money::toDisplay($minorUnits));
+        $set('nightly_rate', Money::toDisplay($roomType->base_price));
     }
 
     /**

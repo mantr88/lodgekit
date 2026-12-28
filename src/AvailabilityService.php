@@ -38,13 +38,14 @@ class AvailabilityService
         Reservation | int | null $ignore = null,
     ): bool {
         $unitModel = $this->resolveUnit($unit);
-        $this->resolveNights($arrival, $departure);
+        $nights = $this->resolveNights($arrival, $departure);
 
         if (! $unitModel instanceof Unit || $unitModel->isWithdrawn()) {
             return false;
         }
 
-        return ! $this->findConflictingReservation($unitModel, $arrival, $departure, $ignore) instanceof Reservation;
+        return ! $this->findConflictingReservation($unitModel, $arrival, $departure, $ignore) instanceof Reservation
+            && $this->nightsClaimedWithoutReservation($unitModel, $nights) === [];
     }
 
     /**
@@ -110,7 +111,7 @@ class AvailabilityService
 
         return new Occupancy(
             occupied: (clone $sellable)
-                ->whereIn('id', $nightModel::query()->where('night', $date)->select('unit_id'))
+                ->whereIn('id', $nightModel::query()->where('night', $date)->whereNotNull('reservation_id')->select('unit_id'))
                 ->count(),
             sellable: $sellable->count(),
         );
@@ -142,6 +143,7 @@ class AvailabilityService
         $query = $nightModel::query()
             ->where('unit_id', $unitModel->id)
             ->whereIn('night', $nights)
+            ->whereNotNull('reservation_id')
             ->with('reservation');
 
         if ($ignore !== null) {
@@ -153,6 +155,29 @@ class AvailabilityService
         $conflict = $query->first();
 
         return $conflict?->reservation;
+    }
+
+    /**
+     * Which of the given nights of a unit are claimed by something other than a reservation, in ascending order.
+     *
+     * @internal For use by Lodgekit core reservation entry point.
+     *
+     * @param  list<string>  $nights
+     * @return list<string>
+     */
+    public function nightsClaimedWithoutReservation(Unit | int $unit, array $nights): array
+    {
+        $nightModel = ModelMap::resolve('reservation_night');
+
+        return $nightModel::query()
+            ->where('unit_id', $unit instanceof Unit ? $unit->id : $unit)
+            ->whereIn('night', $nights)
+            ->whereNull('reservation_id')
+            ->orderBy('night')
+            ->pluck('night')
+            ->map(fn ($night): string => $night instanceof DateTimeInterface ? $night->format('Y-m-d') : substr((string) $night, 0, 10))
+            ->values()
+            ->all();
     }
 
     /**

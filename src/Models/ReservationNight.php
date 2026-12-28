@@ -12,13 +12,13 @@ use Lodgekit\Database\Factories\ReservationNightFactory;
 use Lodgekit\ModelMap;
 
 /**
- * One night of a reservation on a unit (ADR-0003).
+ * One claimed night of a unit: a reservation's or, where an extension allows it, one without a reservation (ADR-0003).
  *
  * @property int $id
- * @property int $reservation_id
+ * @property int|null $reservation_id
  * @property int $unit_id
  * @property CarbonImmutable $night
- * @property-read Reservation $reservation
+ * @property-read Reservation|null $reservation
  * @property-read Unit $unit
  */
 class ReservationNight extends Model

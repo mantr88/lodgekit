@@ -64,16 +64,19 @@ A reservation withdrawn before check-in. It occupies no nights. Staff may reopen
 A reservation whose guest never arrived, marked by staff on or after the arrival date (before it, the guest's refusal is a cancellation). It occupies no nights. Staff may reopen it.
 
 **Nightly rate**:
-The price of one night agreed for a specific reservation. It starts as the room type's base price at creation and staff may change it. It may be zero, for a free stay.
-_Avoid_: Price, tariff, rate plan (rate plans are a separate Pro concept)
+The price of each night of a reservation that has no price of its own, agreed for that reservation. It starts as the room type's base price at creation and staff may change it. It may be zero, for a free stay.
+_Avoid_: Price, tariff, rate plan
 
 **Reservation total**:
-The nightly rate times the number of nights. It is never stored independently, so changing the dates changes the total.
+The sum of the prices of its nights. Lodgekit never stores it, so changing the dates changes the total.
 _Avoid_: Amount due, balance (those belong to payments)
 
 **Night**:
 The unit of occupancy and pricing: one calendar date on which a guest sleeps in a unit, in the property's time zone.
 _Avoid_: Day, slot
+
+**Claimed night**:
+A night of one unit that is taken: by a reservation or, where an extension allows it, for a purpose of its own. The unit is not free on it and cannot be deleted while it has one. Only nights claimed by reservations count towards occupancy.
 
 **Arrival date**:
 The first night of a reservation.

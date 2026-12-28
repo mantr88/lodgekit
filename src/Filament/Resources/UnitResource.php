@@ -21,6 +21,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Lodgekit\Filament\Concerns\HasSentenceCaseLabels;
@@ -98,6 +99,8 @@ class UnitResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // What decides whether a row can be deleted comes with the rows, not by two more queries for each
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withExists(['reservations', 'nights']))
             ->columns([
                 TextColumn::make('name')
                     ->label(__('lodgekit::unit.fields.name'))
@@ -139,30 +142,54 @@ class UnitResource extends Resource
     }
 
     /**
-     * A unit can be deleted only while no reservation refers to it (GLOSSARY.md).
+     * A unit can be deleted only while no reservation refers to it and none of its nights is claimed (GLOSSARY.md).
      */
     public static function deleteAction(): DeleteAction
     {
         return DeleteAction::make()
-            ->disabled(fn (Unit $record): bool => $record->reservations()->exists())
-            ->tooltip(fn (Unit $record): ?string => $record->reservations()->exists()
-                ? __('lodgekit::unit.notifications.cannot_delete_with_reservations')
-                : null);
+            ->disabled(fn (Unit $record): bool => static::deletionRefusal($record) !== null)
+            ->tooltip(fn (Unit $record): ?string => static::deletionRefusal($record));
     }
 
     public static function deleteBulkAction(): DeleteBulkAction
     {
         return DeleteBulkAction::make()
             ->before(function (DeleteBulkAction $action, EloquentCollection $records): void {
-                if ($records->contains(fn ($record): bool => $record instanceof Unit && $record->reservations()->exists())) {
+                foreach ($records as $record) {
+                    $refusal = $record instanceof Unit ? static::deletionRefusal($record) : null;
+
+                    if ($refusal === null) {
+                        continue;
+                    }
+
                     Notification::make()
                         ->danger()
-                        ->title(__('lodgekit::unit.notifications.cannot_delete_with_reservations'))
+                        ->title($refusal)
                         ->send();
 
                     $action->cancel();
                 }
             });
+    }
+
+    /**
+     * The database refuses to delete a unit that rows still point at, so the reason is given before it has to.
+     */
+    protected static function deletionRefusal(Unit $unit): ?string
+    {
+        // Loaded by the table; a unit from anywhere else, such as the edit page, is asked here. Read from the raw
+        // attributes, as a host in strict mode throws on a missing one.
+        $loaded = $unit->getAttributes();
+
+        if ($loaded['reservations_exists'] ?? $unit->reservations()->exists()) {
+            return __('lodgekit::unit.notifications.cannot_delete_with_reservations');
+        }
+
+        if ($loaded['nights_exists'] ?? $unit->nights()->exists()) {
+            return __('lodgekit::unit.notifications.cannot_delete_with_claimed_nights');
+        }
+
+        return null;
     }
 
     public static function withdrawAction(): Action
