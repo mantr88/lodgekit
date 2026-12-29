@@ -8,6 +8,7 @@ use Lodgekit\Filament\Resources\UnitResource;
 use Lodgekit\Filament\Resources\UnitResource\Pages\CreateUnit;
 use Lodgekit\Filament\Resources\UnitResource\Pages\EditUnit;
 use Lodgekit\Filament\Resources\UnitResource\Pages\ListUnits;
+use Lodgekit\Models\Reservation;
 use Lodgekit\Models\RoomType;
 use Lodgekit\Models\Unit;
 use Lodgekit\Tests\Support\CustomUnit;
@@ -65,6 +66,22 @@ it('lists units in the table and visibly marks withdrawn units', function () {
         ->assertTableColumnStateSet('is_withdrawn', true, $withdrawnUnit)
         ->assertTableColumnFormattedStateSet('is_withdrawn', __('lodgekit::unit.status.on_sale'), $activeUnit)
         ->assertTableColumnFormattedStateSet('is_withdrawn', __('lodgekit::unit.status.withdrawn'), $withdrawnUnit);
+});
+
+it('runs as many queries for the unit list with many rows as with 1', function () {
+    createTestProperty();
+    $roomType = RoomType::factory()->create();
+    $list = fn () => livewire(ListUnits::class);
+    // Nothing refers to it, so both reasons against deleting it have to be ruled out
+    Unit::factory()->create(['room_type_id' => $roomType->id]);
+
+    $list(); // Warms up what is loaded only once, such as the property
+    $forOne = countQueries($list);
+
+    Unit::factory()->count(5)->create(['room_type_id' => $roomType->id]);
+    Reservation::factory()->create(['unit_id' => Unit::factory()->create(['room_type_id' => $roomType->id])->id]);
+
+    expect(countQueries($list))->toBe($forOne);
 });
 
 it('creates a unit with name and room type', function () {

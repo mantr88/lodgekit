@@ -6,14 +6,13 @@ namespace Lodgekit;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Lodgekit\Enums\ReservationActionType;
+use Lodgekit\Exceptions\NightsAlreadyClaimed;
 use Lodgekit\Exceptions\PropertyNotConfigured;
 use Lodgekit\Exceptions\ReservationActionNotAllowed;
 use Lodgekit\Exceptions\UnitNotAvailable;
 use Lodgekit\Models\Reservation;
-use Lodgekit\Models\ReservationNight;
 
 /**
  * Public PHP API: reservation actions (GLOSSARY.md, ADR-0003).
@@ -60,8 +59,8 @@ class ReservationActionService
     }
 
     /**
-     * Performs the action and records it in the Action history, in one transaction. The staff member is
-     * null for an action performed outside the panel.
+     * Performs the action, records it in the Action history and tells the pricing contract (ADR-0015), in one
+     * transaction. The staff member is null for an action performed outside the panel.
      *
      * An early check-in moves the arrival date to today and an early check-out sets the departure date to
      * today (keeping the previous one, so an undo can restore it); Reopen, Undo check-out and an early
@@ -81,23 +80,9 @@ class ReservationActionService
             DB::transaction(function () use ($reservation, $action, $staff, $today, &$claimedNights): void {
                 $this->performInTransaction($reservation, $action, $staff, $today, $claimedNights);
             }, attempts: 5);
-        } catch (UniqueConstraintViolationException $exception) {
+        } catch (NightsAlreadyClaimed) {
             // Losing race caught outside transaction (ADR-0003)
-            if ($claimedNights === []) {
-                throw $exception;
-            }
-
-            $nightModel = ModelMap::resolve('reservation_night');
-
-            /** @var ReservationNight|null $conflictingNight */
-            $conflictingNight = $nightModel::query()
-                ->where('unit_id', $reservation->unit_id)
-                ->whereIn('night', $claimedNights)
-                ->where('reservation_id', '!=', $reservation->id)
-                ->with('reservation')
-                ->first();
-
-            Lodgekit::failUnavailableUnit($conflictingNight?->reservation, $claimedNights);
+            Lodgekit::failLostRace($reservation->unit_id, $claimedNights, $reservation);
         }
 
         return $reservation->refresh();
@@ -120,6 +105,7 @@ class ReservationActionService
             throw ReservationActionNotAllowed::for($locked, $action);
         }
 
+        $before = clone $locked;
         $from = $locked->status;
         $to = $action->toStatus();
 
@@ -155,11 +141,7 @@ class ReservationActionService
         if ($claims) {
             $claimedNights = Lodgekit::nightsBetween(CarbonImmutable::parse($arrival), CarbonImmutable::parse($departure));
 
-            $conflict = Lodgekit::availability()->findConflictingReservation($locked->unit_id, $arrival, $departure, $locked);
-
-            if ($conflict instanceof Reservation) {
-                Lodgekit::failUnavailableUnit($conflict, $claimedNights);
-            }
+            Lodgekit::refuseTakenNights($locked->unit_id, $claimedNights, $locked);
         }
 
         $locked->status = $to;
@@ -173,14 +155,7 @@ class ReservationActionService
         } elseif ($claims) {
             $nightModel::query()->where('reservation_id', $locked->id)->delete();
 
-            $nightModel::query()->insert(array_map(
-                fn (string $night): array => [
-                    'reservation_id' => $locked->id,
-                    'unit_id' => $locked->unit_id,
-                    'night' => $night,
-                ],
-                $claimedNights,
-            ));
+            Lodgekit::claimNights($locked->id, $locked->unit_id, $claimedNights);
         }
 
         $actionModel::query()->create([
@@ -192,5 +167,7 @@ class ReservationActionService
             'staff_id' => $staff?->getKey(),
             'performed_at' => now('UTC')->toImmutable(),
         ]);
+
+        Lodgekit::pricing()->reservationSaved(new ReservationChange(after: $locked, before: $before, action: $action));
     }
 }

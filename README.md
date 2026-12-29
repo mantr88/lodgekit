@@ -6,7 +6,9 @@
 
 A booking engine for small lodging properties (guest houses, mini-hotels) as a Filament panel plugin: room types, units, guests, reservations with check-in and check-out, and a guarantee against double-booking a unit.
 
-![The dashboard with today's arrivals, departures, in-house guests and occupancy](docs/images/dashboard.png)
+![The dashboard with today's arrivals, departures, in-house guests and occupancy](https://raw.githubusercontent.com/mantr88/lodgekit/main/docs/images/dashboard.png)
+
+**[Try the live demo](https://demo.lodgekit.ap-dev.space)**: the login details are on the sign-in page.
 
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -16,6 +18,8 @@ A booking engine for small lodging properties (guest houses, mini-hotels) as a F
 - [Screenshots](#screenshots)
 - [Authorization and policies](#authorization-and-policies)
 - [PHP API](#php-api)
+- [Pricing](#pricing)
+- [Claiming a night without a reservation](#claiming-a-night-without-a-reservation)
 - [The model map](#the-model-map)
 - [Worked example: photos for room types](#worked-example-photos-for-room-types)
 - [Translations](#translations)
@@ -94,13 +98,13 @@ The model map is **not** a plugin option: it lives in the package config, becaus
 
 ## Domain overview
 
-Lodgekit uses a fixed vocabulary, defined in [GLOSSARY.md](GLOSSARY.md). Read it before extending the plugin; the names in the code and in the UI follow it. In short:
+Lodgekit uses a fixed vocabulary, defined in [GLOSSARY.md](https://github.com/mantr88/lodgekit/blob/main/GLOSSARY.md). Read it before extending the plugin; the names in the code and in the UI follow it. In short:
 
 - A **property** is the one lodging business. It owns **room types** (a category such as "Double", with a max adults, a max occupancy and a base price), and through them **units** (room 102). A unit can be **withdrawn** from sale.
 - A **reservation** commits one **guest** to one specific unit for a continuous range of **nights**. The **arrival date** is the first night; the **departure date** is not a night, so a reservation may start on the day another leaves. A party that takes two units holds two reservations. Reservations are never deleted, only cancelled.
 - A reservation has a **status**: pending, confirmed, checked in, checked out, cancelled or no-show. The status changes only through a **reservation action** (Confirm, Check-in, Check-out, Cancel, Mark no-show, Reopen, Undo check-out), and every action is kept in the **action history**.
-- Money is stored as integer minor units in the property's single currency ([ADR-0004](docs/adr/0004-money-as-integer-minor-units.md)).
-- The overbooking guard is a database guarantee, not only a check: see [ADR-0003](docs/adr/0003-overbooking-guard-via-night-rows.md). Why a reservation always names a unit: [ADR-0001](docs/adr/0001-reservation-always-names-a-unit.md).
+- Money is stored as integer minor units in the property's single currency ([ADR-0004](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0004-money-as-integer-minor-units.md)).
+- The overbooking guard is a database guarantee, not only a check: see [ADR-0003](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0003-overbooking-guard-via-night-rows.md). Why a reservation always names a unit: [ADR-0001](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0001-reservation-always-names-a-unit.md).
 
 "Today" is always a date in the property's time zone.
 
@@ -110,15 +114,15 @@ Taken from the data that `php artisan lodgekit:demo` creates.
 
 **Reservations**
 
-![The reservations list with status badges and totals](docs/images/reservations.png)
+![The reservations list with status badges and totals](https://raw.githubusercontent.com/mantr88/lodgekit/main/docs/images/reservations.png)
 
 **Arrivals**, with an overdue arrival flagged
 
-![The Arrivals view](docs/images/arrivals.png)
+![The Arrivals view](https://raw.githubusercontent.com/mantr88/lodgekit/main/docs/images/arrivals.png)
 
 **A reservation**, with its stay, nightly rate, the actions that may be performed now, and the action history
 
-![A checked-in reservation with its action history](docs/images/reservation.png)
+![A checked-in reservation with its action history](https://raw.githubusercontent.com/mantr88/lodgekit/main/docs/images/reservation.png)
 
 ## Authorization and policies
 
@@ -196,9 +200,12 @@ $total = Lodgekit::quote()->quote($roomType, '2027-07-10', '2027-07-14');   // M
 $total->minorUnits;     // 60000
 $total->display();      // "600.00"
 $total->formatted();    // "UAH 600.00" (formatted for the application locale)
+
+// The party size is optional; it matters only to an extension that prices by it
+Lodgekit::quote()->quote($roomType, '2027-07-10', '2027-07-14', adults: 2, children: 1);
 ```
 
-`$unit` and `$roomType` accept a model or an id. A departure date that is not after the arrival date throws `InvalidArgumentException`.
+`$unit` and `$roomType` accept a model or an id. A departure date that is not after the arrival date throws `InvalidArgumentException`. An extension may [price a stay differently](#pricing).
 
 ### Reservations
 
@@ -249,6 +256,116 @@ The staff member is optional: an action performed outside the panel, such as in 
 
 All of these resolve model classes through [the model map](#the-model-map), so they return your replacements.
 
+## Pricing
+
+A reservation's total is its nightly rate times its nights, and a quote is the room type's base price times the nights. A package that extends Lodgekit can price them differently by binding its own `Lodgekit\Contracts\ReservationPricing` in a service provider, without replacing any model:
+
+```php
+use Lodgekit\Contracts\ReservationPricing;
+
+$this->app->scoped(ReservationPricing::class, CustomPricing::class);
+```
+
+Bind it with `scoped()`, not `singleton()`: what your `load()` read must not outlive the request. Under Octane and in queue workers a singleton lives on into the next request or job and would answer with stale totals, while a scoped instance is dropped after each one.
+
+| Method                                                             | Lodgekit asks it                                                        |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `total($reservation)`                                              | for every total: `$reservation->total`, the lists and the view page     |
+| `load($reservations)`                                              | before a list asks for its totals, to read what they need in one go     |
+| `quote($roomType, $arrival, $departure, $adults, $children)`       | for `Lodgekit::quote()`; `$adults` is `null` when the caller gave none  |
+| `reservationSaved($change)`                                        | after a reservation is created, edited or acted on                      |
+
+All amounts are integers in minor units. `reservationSaved()` runs in the same transaction as the change: if it throws, nothing is saved. A deadlock reruns the transaction, so keep its side effects in the database. It receives a `Lodgekit\ReservationChange`:
+
+- `before` and `after`: the reservation before the change (`null` on creation) and after it.
+- `action`: the reservation action, or `null` for a creation or an edit. `isCreation()` and `isEdit()` tell these two apart. An early check-out is the Check-out action with an earlier departure date in `after`, not an edit; Undo check-out is an action of its own.
+- `attributes`: what the caller passed to `createReservation()` or `updateReservation()`, including keys Lodgekit does not know. It is empty for an action. The panel's forms pass Lodgekit's own fields and those of the [pricing section](#the-pricing-section).
+
+If your own code lists reservations and shows their totals, call `Lodgekit::pricing()->load($reservations)` first. Why a contract rather than the model map: [ADR-0015](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0015-pricing-through-a-contract-not-the-model-map.md).
+
+### The pricing section
+
+The pricing section of the reservation form and view can be replaced too, without replacing the resource. Bind your own `Lodgekit\Contracts\ReservationPricingSection` in a service provider:
+
+```php
+use Lodgekit\Contracts\ReservationPricingSection;
+
+$this->app->singleton(ReservationPricingSection::class, CustomPricingSection::class);
+```
+
+`form()` returns the section of the create and edit form, `infolist()` the section of the view page. To replace only one of them, extend `Lodgekit\Filament\NightlyRatePricingSection` and override that method. The same sections appear when you open `ReservationResource::form()` or `ReservationResource::infolist()` in a modal on a page of your own, where creating and editing must still go through `createReservation()` and `updateReservation()`.
+
+In a modal, wrap those calls in `ReservationResource::withFormErrors()` and give it the state path of the modal's form. A refusal then appears at its field, whether the unit was taken a moment earlier or your pricing threw a `ValidationException` keyed by the name of one of your fields. Without the wrapper staff see no message.
+
+```php
+use Filament\Actions\Action;
+use Filament\Actions\CreateAction;
+use Filament\Actions\EditAction;
+use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
+use Lodgekit\Filament\Resources\ReservationResource;
+use Lodgekit\Lodgekit;
+use Lodgekit\Models\Reservation;
+
+CreateAction::make()
+    ->model(ReservationResource::getModel())
+    ->schema(fn (Schema $schema): Schema => ReservationResource::form($schema))
+    ->using(fn (Action $action, array $data): Model => ReservationResource::withFormErrors(
+        fn (): Model => Lodgekit::createReservation($data, auth()->user()),
+        "mountedActions.{$action->getNestingIndex()}.data",
+    ));
+
+EditAction::make()
+    ->record($reservation)
+    ->schema(fn (Schema $schema): Schema => ReservationResource::form($schema))
+    ->using(fn (Action $action, Reservation $record, array $data): Model => ReservationResource::withFormErrors(
+        fn (): Model => Lodgekit::updateReservation($record, $data),
+        "mountedActions.{$action->getNestingIndex()}.data",
+    ));
+```
+
+In the form:
+
+- The fields of your section reach `reservationSaved()` in `attributes`. They are validated like any other field, so a `required()` one makes staff decide something before saving.
+- `Get` reads `room_type_id`, `unit_id`, `arrival_date`, `departure_date`, `adults` and `children`, and the section is rendered again when any of them changes.
+- The form is filled from the reservation's own attributes. A field that holds data of your own fills itself, for example with `afterStateHydrated()`.
+- When the room type changes, the form sets `nightly_rate` to its base price. A section without that field books new reservations at the base price and keeps the rate of existing ones.
+
+## Claiming a night without a reservation
+
+A package that extends Lodgekit can take a unit's night for a purpose of its own, such as maintenance. A claimed night and a reservation refuse each other, because both are rows of `reservation_nights`, where a unit and a night are unique.
+
+Lodgekit ships `reservation_id` as not null, so the extension makes it nullable in its own migration. That migration must run after Lodgekit's published ones:
+
+```php
+Schema::table('reservation_nights', function (Blueprint $table): void {
+    $table->unsignedBigInteger('reservation_id')->nullable()->change();
+});
+```
+
+Then it inserts one row per night, with `unit_id` and `night`. A unique violation means the night is taken:
+
+```php
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Lodgekit\ModelMap;
+
+$nightModel = ModelMap::resolve('reservation_night');
+
+try {
+    DB::transaction(fn () => $nightModel::query()->insert([
+        ['unit_id' => $unit->id, 'night' => '2027-07-10'],
+        ['unit_id' => $unit->id, 'night' => '2027-07-11'],
+    ]), attempts: 5);
+} catch (UniqueConstraintViolationException) {
+    // One of the nights is taken, so none was claimed
+}
+```
+
+- Write `night` as a `Y-m-d` string with `insert()`, in ascending order. `create()` would store a time too on SQLite, and such a row does not collide with a reservation's night.
+- The unit is not free on a claimed night, and a refused reservation or reservation action names the nights. The unit cannot be deleted while it has one. Occupancy counts reservations only.
+- To release a night, delete your row. Rows with a `reservation_id` belong to Lodgekit.
+
 ## The model map
 
 Every Lodgekit model can be replaced by a class that **extends** it, to add fields, relations or behaviour. The map is in `config/lodgekit.php` (publish it with `lodgekit:install` or `--tag=lodgekit-config`):
@@ -267,7 +384,7 @@ Every Lodgekit model can be replaced by a class that **extends** it, to add fiel
 
 - You may list only the models you replace; the others keep their defaults.
 - A replacement that does not extend the model it replaces throws `InvalidModelReplacement`, so the domain rules of the original keep applying.
-- Lodgekit resolves classes through the map everywhere: relations, the Filament resources, the services, the factories and the demo command. The map lives in the config rather than on the plugin because models are used outside the panel too ([ADR-0002](docs/adr/0002-model-map-in-package-config.md)).
+- Lodgekit resolves classes through the map everywhere: relations, the Filament resources, the services, the factories and the demo command. The map lives in the config rather than on the plugin because models are used outside the panel too ([ADR-0002](https://github.com/mantr88/lodgekit/blob/main/docs/adr/0002-model-map-in-package-config.md)).
 - The tables stay as Lodgekit created them. Add your own columns with your own migration, and keep the table name.
 - Override `validationRules()` on a replacement to add rules: `Lodgekit::createProperty()` and `updateProperty()` use the rules of the replacement.
 - The panel's resources show Lodgekit's own fields only. They have no hook for extra form fields, so a field you add is edited through a resource of your own (see the example below) or through code.
@@ -442,16 +559,16 @@ composer test:lint # Pint
 
 ## Changelog
 
-See [CHANGELOG](CHANGELOG.md).
+See [CHANGELOG](https://github.com/mantr88/lodgekit/blob/main/CHANGELOG.md).
 
 ## Contributing
 
-See [CONTRIBUTING](.github/CONTRIBUTING.md). Domain vocabulary is defined in [GLOSSARY.md](GLOSSARY.md); architectural decisions live in [docs/adr](docs/adr).
+See [CONTRIBUTING](https://github.com/mantr88/lodgekit/blob/main/.github/CONTRIBUTING.md). Domain vocabulary is defined in [GLOSSARY.md](https://github.com/mantr88/lodgekit/blob/main/GLOSSARY.md); architectural decisions live in [docs/adr](https://github.com/mantr88/lodgekit/tree/main/docs/adr).
 
 ## Security Vulnerabilities
 
-See [our security policy](.github/SECURITY.md).
+See [our security policy](https://github.com/mantr88/lodgekit/blob/main/.github/SECURITY.md).
 
 ## License
 
-The MIT License (MIT). See [License File](LICENSE.md).
+The MIT License (MIT). See [License File](https://github.com/mantr88/lodgekit/blob/main/LICENSE.md).

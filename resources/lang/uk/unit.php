@@ -22,6 +22,7 @@ return [
     ],
     'notifications' => [
         'cannot_delete_with_reservations' => 'Неможливо видалити юніт, за яким є бронювання.',
+        'cannot_delete_with_claimed_nights' => 'Неможливо видалити юніт, за яким є зайняті ночі.',
     ],
     'actions' => [
         'withdraw' => 'Вивести з продажу',

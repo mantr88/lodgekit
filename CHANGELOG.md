@@ -2,7 +2,21 @@
 
 All notable changes to `lodgekit` will be documented in this file.
 
-## v0.1.0 - 2026-12-23
+## Unreleased
+
+Extension points. Without an extension, behaviour, screens and the public API stay as in v0.1.0. No migration: updating the package is enough.
+
+- A `ReservationPricing` contract, bound in the container, gives every reservation total and quote. An extension binds its own to price nights differently, without replacing any model ([ADR-0015](docs/adr/0015-pricing-through-a-contract-not-the-model-map.md)).
+- The contract is told about every creation, edit and reservation action, in the same transaction, with the reservation before and after and the attributes the caller passed.
+- A `ReservationPricingSection` contract, bound in the container, gives the pricing section of the reservation form and view. An extension binds its own without replacing the resource; its fields reach the pricing contract, also from a modal on another page.
+- `ReservationResource::withFormErrors()` accepts the state path of a form, so that a refusal appears at its field in a modal on another page too.
+- A night can be claimed without a reservation, by an extension that makes `reservation_nights.reservation_id` nullable in its own migration. The unit is unavailable on a claimed night, the refusal names the nights, the unit cannot be deleted while it has one, and occupancy does not count them.
+- `Lodgekit::quote()->quote()` accepts an optional party size.
+- The reservation form prefills the nightly rate with the room type's base price instead of dividing a quote by its nights.
+- The reservations list, the guest's reservations and the units list run the same number of queries however many rows they show.
+- The reservation form works in a modal whatever the action is called and wherever it is nested: a new reservation takes Pending or Confirmed, and an existing one shows its Reference and keeps its status read-only.
+
+## v0.1.0 - 2026-12-27
 
 First public release: the free edition of Lodgekit, a booking engine for small lodging properties as a Filament 5 panel plugin. Requires PHP 8.3+, Laravel 12 or 13, Filament 5.12.1+ and the `intl` extension.
 

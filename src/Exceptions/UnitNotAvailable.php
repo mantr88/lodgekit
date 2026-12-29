@@ -13,19 +13,21 @@ use Lodgekit\Models\Reservation;
 class UnitNotAvailable extends ValidationException
 {
     /**
-     * @param  list<string>  $conflictingNights
+     * @param  list<string>  $conflictingNights  Empty when it is no longer known which nights were taken
      */
     public static function forNights(?Reservation $conflictingReservation, array $conflictingNights = []): static
     {
-        $message = $conflictingReservation instanceof Reservation
-            ? (string) __('lodgekit::reservation.unit_not_available_with_conflict', [
-                'reference' => $conflictingReservation->reference,
-                'nights' => implode(', ', $conflictingNights),
-            ])
-            : (string) __('lodgekit::reservation.unit_not_available');
+        $key = match (true) {
+            $conflictingReservation instanceof Reservation => 'unit_not_available_with_conflict',
+            $conflictingNights !== [] => 'unit_not_available_on_nights',
+            default => 'unit_not_available',
+        };
 
         return static::withMessages([
-            'unit_id' => $message,
+            'unit_id' => (string) __('lodgekit::reservation.' . $key, [
+                'reference' => $conflictingReservation?->reference,
+                'nights' => implode(', ', $conflictingNights),
+            ]),
         ]);
     }
 }

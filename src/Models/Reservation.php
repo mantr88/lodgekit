@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Lodgekit\Database\Factories\ReservationFactory;
 use Lodgekit\Enums\ReservationActionType;
 use Lodgekit\Enums\ReservationStatus;
+use Lodgekit\Lodgekit;
 use Lodgekit\ModelMap;
 use Lodgekit\Support\Reference;
 use LogicException;
@@ -135,6 +136,11 @@ class Reservation extends Model
      */
     public function latestAction(ReservationActionType $type): ?ReservationAction
     {
+        // A list loads the histories with its rows, so that asking each row costs no query
+        if ($this->relationLoaded('actions')) {
+            return $this->actions->last(fn (ReservationAction $action): bool => $action->action === $type);
+        }
+
         return $this->actions()
             ->reorder()
             ->where('action', $type->value)
@@ -184,11 +190,12 @@ class Reservation extends Model
     }
 
     /**
-     * Nightly rate times nights, never stored independently (GLOSSARY.md).
+     * The price of the nights, from the bound pricing contract (nightly rate times nights without an
+     * extension); Lodgekit never stores it (GLOSSARY.md).
      */
     public function getTotalAttribute(): int
     {
-        return $this->nightly_rate * $this->nights;
+        return Lodgekit::pricing()->total($this);
     }
 
     protected static function booted(): void

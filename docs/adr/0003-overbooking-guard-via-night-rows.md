@@ -17,8 +17,17 @@ Two staff members can book overlapping nights of one unit at the same moment, an
 - Reservation create, date change, unit change and every action that starts or stops occupying (Cancel, Mark no-show, Reopen, Undo check-out) write the rows in the same transaction as the reservation. Cancelled and No-show reservations hold no rows. Reopen claims the nights again and is refused if they were taken meanwhile.
 - The unique index guarantees that no two claims of a night exist; it cannot guarantee that the rows match the reservation's dates. That part is application-enforced, so all writes go through the one domain entry point (issue 08), and a test asserts the rows always equal the reservation's nights.
 - Cost: one row per night per reservation (a 30-night stay is 30 rows), acceptable at small-property scale.
-- Losing a race surfaces as `UniqueConstraintViolationException`. The entry point catches it outside the transaction (Postgres aborts a transaction after a violation), looks up the conflicting reservation, and reports the same "unit not available for these nights" refusal as the ordinary pre-check, naming the conflicting nights and reference, so staff never see a database error. Only a violation of the (`unit_id`, `night`) index means this; the reservation's own unique index on its Reference can also be violated, and that case is retried with a new Reference instead. The ordinary pre-check stays for the friendly message in the non-racing case; it is not the guarantee.
+- Losing a race surfaces as `UniqueConstraintViolationException`. The entry point catches it outside the transaction (Postgres aborts a transaction after a violation), looks up the conflicting reservation, and reports the same "unit not available for these nights" refusal as the ordinary pre-check, naming the conflicting nights and reference (or, when no reservation holds them, just the claimed nights), so staff never see a database error. Only a violation of the (`unit_id`, `night`) index means this; the reservation's own unique index on its Reference can also be violated, and that case is retried with a new Reference instead. The ordinary pre-check stays for the friendly message in the non-racing case; it is not the guarantee.
 - Nights are inserted in ascending order, and the transaction is retried on deadlock, so two overlapping writers on MySQL cannot deadlock each other into an error.
+
+## Nights without a reservation
+
+An extension may claim a night for a purpose of its own. It does so with a row in the same table that has no `reservation_id`, because one unique index can only guard one table: a claim and a reservation then refuse each other, whichever writes first. Lodgekit ships the column as not null and writes only rows of reservations, so the extension alters the table itself, and without one nothing changes.
+
+- A claimed night is taken. The unit is not free on it, whether the question is availability, a reservation create or edit, Reopen, Undo check-out or an early check-in, and the refusal names the nights.
+- It does not count towards **Occupancy**, which is about reservations. The unit stays on sale and in the denominator.
+- A unit with any claimed night cannot be deleted; the panel says why before the foreign key refuses.
+- A query looking for a conflicting reservation has to leave these rows out explicitly. Otherwise a claim can be read in place of a real conflict, and `reservation_id != ?` drops them without saying so.
 
 ## Spike results
 
