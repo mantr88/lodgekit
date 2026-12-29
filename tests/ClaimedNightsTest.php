@@ -74,9 +74,12 @@ function refusalOf(Closure $attempt): ?string
     return null;
 }
 
-function takenOn(string ...$nights): string
+function takenOn(Unit $unit, string $nights): string
 {
-    return (string) __('lodgekit::reservation.unit_not_available_on_nights', ['nights' => implode(', ', $nights)]);
+    return (string) __('lodgekit::reservation.unit_not_available_on_nights', [
+        'the_unit' => "Unit {$unit->name} ({$unit->roomType->name})",
+        'nights' => $nights,
+    ]);
 }
 
 function bookUnit(Unit $unit, string $arrival, string $departure): Reservation
@@ -93,7 +96,7 @@ it('refuses a new reservation on claimed nights, naming them', function () {
     $unit = Unit::factory()->create();
     claimNights($unit, '2026-06-03', '2026-06-02', '2026-06-09');
 
-    expect(refusalOf(fn () => bookUnit($unit, '2026-06-01', '2026-06-05')))->toBe(takenOn('2026-06-02', '2026-06-03'))
+    expect(refusalOf(fn () => bookUnit($unit, '2026-06-01', '2026-06-05')))->toBe(takenOn($unit, '2 Jun 2026 – 3 Jun 2026'))
         ->and(Reservation::query()->count())->toBe(0);
 });
 
@@ -102,7 +105,7 @@ it('refuses moving a reservation onto claimed nights, naming them', function () 
     $reservation = bookUnit($unit, '2026-06-01', '2026-06-03');
     claimNights($unit, '2026-06-04');
 
-    expect(refusalOf(fn () => Lodgekit::updateReservation($reservation, ['departure_date' => '2026-06-06'])))->toBe(takenOn('2026-06-04'))
+    expect(refusalOf(fn () => Lodgekit::updateReservation($reservation, ['departure_date' => '2026-06-06'])))->toBe(takenOn($unit, '4 Jun 2026'))
         ->and($reservation->fresh()->departure_date->toDateString())->toBe('2026-06-03');
 });
 
@@ -130,7 +133,7 @@ it('refuses to reopen a reservation whose nights were claimed', function () {
     Lodgekit::performReservationAction($reservation, ReservationActionType::Cancel);
     claimNights($unit, '2026-06-11');
 
-    expect(refusalOf(fn () => Lodgekit::performReservationAction($reservation, ReservationActionType::Reopen)))->toBe(takenOn('2026-06-11'))
+    expect(refusalOf(fn () => Lodgekit::performReservationAction($reservation, ReservationActionType::Reopen)))->toBe(takenOn($unit, '11 Jun 2026'))
         ->and($reservation->fresh()->status)->toBe(ReservationStatus::Cancelled);
 });
 
@@ -142,7 +145,7 @@ it('refuses to undo a check-out when a night it would restore was claimed', func
     Lodgekit::performReservationAction($reservation, ReservationActionType::CheckOut);
     claimNights($unit, '2026-06-11');
 
-    expect(refusalOf(fn () => Lodgekit::performReservationAction($reservation, ReservationActionType::UndoCheckOut)))->toBe(takenOn('2026-06-11'))
+    expect(refusalOf(fn () => Lodgekit::performReservationAction($reservation, ReservationActionType::UndoCheckOut)))->toBe(takenOn($unit, '11 Jun 2026'))
         ->and($reservation->fresh()->status)->toBe(ReservationStatus::CheckedOut);
 });
 
@@ -152,7 +155,7 @@ it('refuses an early check-in onto a claimed night', function () {
     $reservation = bookUnit($unit, '2026-06-12', '2026-06-14');
     claimNights($unit, '2026-06-10');
 
-    expect(refusalOf(fn () => Lodgekit::performReservationAction($reservation, ReservationActionType::CheckIn)))->toBe(takenOn('2026-06-10'))
+    expect(refusalOf(fn () => Lodgekit::performReservationAction($reservation, ReservationActionType::CheckIn)))->toBe(takenOn($unit, '10 Jun 2026'))
         ->and($reservation->fresh()->arrival_date->toDateString())->toBe('2026-06-12');
 });
 
@@ -170,7 +173,7 @@ it('names the claimed nights when a new reservation loses the race for them', fu
     $unit = Unit::factory()->create();
     claimNightAfterPreCheck('created', $unit, '2026-06-02');
 
-    expect(refusalOf(fn () => bookUnit($unit, '2026-06-01', '2026-06-04')))->toBe(takenOn('2026-06-02'))
+    expect(refusalOf(fn () => bookUnit($unit, '2026-06-01', '2026-06-04')))->toBe(takenOn($unit, '2 Jun 2026'))
         ->and(Reservation::query()->count())->toBe(0);
 });
 
@@ -179,7 +182,7 @@ it('names the claimed nights when an edit loses the race for them', function () 
     $reservation = bookUnit($unit, '2026-06-01', '2026-06-03');
     claimNightAfterPreCheck('updated', $unit, '2026-06-04');
 
-    expect(refusalOf(fn () => Lodgekit::updateReservation($reservation, ['departure_date' => '2026-06-06'])))->toBe(takenOn('2026-06-04'))
+    expect(refusalOf(fn () => Lodgekit::updateReservation($reservation, ['departure_date' => '2026-06-06'])))->toBe(takenOn($unit, '4 Jun 2026'))
         ->and($reservation->fresh()->departure_date->toDateString())->toBe('2026-06-03');
 });
 
@@ -190,7 +193,7 @@ it('names the claimed nights when a reservation action loses the race for them',
     Lodgekit::performReservationAction($reservation, ReservationActionType::Cancel);
     claimNightAfterPreCheck('updated', $unit, '2026-06-11');
 
-    expect(refusalOf(fn () => Lodgekit::performReservationAction($reservation, ReservationActionType::Reopen)))->toBe(takenOn('2026-06-11'))
+    expect(refusalOf(fn () => Lodgekit::performReservationAction($reservation, ReservationActionType::Reopen)))->toBe(takenOn($unit, '11 Jun 2026'))
         ->and($reservation->fresh()->status)->toBe(ReservationStatus::Cancelled);
 });
 

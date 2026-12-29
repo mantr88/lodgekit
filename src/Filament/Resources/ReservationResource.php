@@ -51,6 +51,7 @@ use Lodgekit\ModelMap;
 use Lodgekit\Models\Reservation;
 use Lodgekit\Models\ReservationAction;
 use Lodgekit\Models\RoomType;
+use Lodgekit\Support\Dates;
 use Lodgekit\Support\Money;
 use Lodgekit\Support\Reference;
 use UnitEnum;
@@ -263,11 +264,13 @@ class ReservationResource extends Resource
                             ->label(__('lodgekit::reservation.fields.children')),
                         TextEntry::make('checked_in_at')
                             ->label(__('lodgekit::reservation.fields.checked_in_at'))
-                            ->state(fn (Reservation $record): ?string => $record->checkedInAt()?->isoFormat('L LT'))
+                            ->state(fn (Reservation $record): ?CarbonImmutable => $record->checkedInAt())
+                            ->formatStateUsing(fn (CarbonImmutable $state): string => Dates::dateTime($state))
                             ->visible(fn (Reservation $record): bool => $record->checkedInAt() instanceof CarbonImmutable),
                         TextEntry::make('checked_out_at')
                             ->label(__('lodgekit::reservation.fields.checked_out_at'))
-                            ->state(fn (Reservation $record): ?string => $record->checkedOutAt()?->isoFormat('L LT'))
+                            ->state(fn (Reservation $record): ?CarbonImmutable => $record->checkedOutAt())
+                            ->formatStateUsing(fn (CarbonImmutable $state): string => Dates::dateTime($state))
                             ->visible(fn (Reservation $record): bool => $record->checkedOutAt() instanceof CarbonImmutable),
                     ])
                     ->columns(3),
@@ -288,7 +291,8 @@ class ReservationResource extends Resource
                                     ->placeholder(__('lodgekit::reservation.history.outside_panel')),
                                 TextEntry::make('performed_at')
                                     ->label(__('lodgekit::reservation.history.performed_at'))
-                                    ->state(fn (ReservationAction $record): string => $record->performedAtInPropertyTimezone()->isoFormat('L LT')),
+                                    ->state(fn (ReservationAction $record): CarbonImmutable => $record->performedAtInPropertyTimezone())
+                                    ->formatStateUsing(fn (CarbonImmutable $state): string => Dates::dateTime($state)),
                             ])
                             ->columns(3),
                     ]),
@@ -436,7 +440,8 @@ class ReservationResource extends Resource
 
                     return;
                 } catch (ValidationException $exception) {
-                    Notification::make()->danger()->title((string) collect($exception->errors())->flatten()->first())->send();
+                    // The title is rendered as HTML, and a refusal names units and room types as staff typed them
+                    Notification::make()->danger()->title(e((string) collect($exception->errors())->flatten()->first()))->send();
 
                     return;
                 }
@@ -652,7 +657,7 @@ class ReservationResource extends Resource
 
     public static function formatDate(?CarbonInterface $date): ?string
     {
-        return $date?->isoFormat('L');
+        return $date instanceof CarbonInterface ? Dates::date($date) : null;
     }
 
     /**

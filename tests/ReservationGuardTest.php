@@ -52,7 +52,7 @@ it('refuses departure date not after arrival date', function (string $arrival, s
 
 it('refuses adults above max adults', function () {
     $roomType = RoomType::factory()->create(['max_adults' => 2, 'max_occupancy' => 4]);
-    $unit = Unit::factory()->create(['room_type_id' => $roomType->id]);
+    $unit = Unit::factory()->create(['name' => '201', 'room_type_id' => $roomType->id]);
     $guest = Guest::factory()->create();
 
     try {
@@ -67,7 +67,7 @@ it('refuses adults above max adults', function () {
         $this->fail('Expected ValidationException was not thrown.');
     } catch (ValidationException $e) {
         expect($e->errors())->toHaveKey('adults')
-            ->and($e->errors()['adults'][0])->toBe((string) __('lodgekit::reservation.max_adults_exceeded', ['max' => 2]));
+            ->and($e->errors()['adults'][0])->toBe('Unit 201 (Standard Double) takes at most 2 adults.');
     }
 });
 
@@ -92,7 +92,7 @@ it('refuses adults below 1', function () {
 
 it('refuses adults plus children above max occupancy', function () {
     $roomType = RoomType::factory()->create(['max_adults' => 3, 'max_occupancy' => 3]);
-    $unit = Unit::factory()->create(['room_type_id' => $roomType->id]);
+    $unit = Unit::factory()->create(['name' => '201', 'room_type_id' => $roomType->id]);
     $guest = Guest::factory()->create();
 
     try {
@@ -107,7 +107,7 @@ it('refuses adults plus children above max occupancy', function () {
         $this->fail('Expected ValidationException was not thrown.');
     } catch (ValidationException $e) {
         expect($e->errors())->toHaveKey('children')
-            ->and($e->errors()['children'][0])->toBe((string) __('lodgekit::reservation.max_occupancy_exceeded', ['max' => 3]));
+            ->and($e->errors()['children'][0])->toBe('Unit 201 (Standard Double) takes at most 3 guests.');
     }
 });
 
@@ -180,8 +180,9 @@ it('refuses any night overlapping a reservation in an occupying status', functio
     } catch (UnitNotAvailable $e) {
         expect($e->errors())->toHaveKey('unit_id')
             ->and($e->errors()['unit_id'][0])->toBe((string) __('lodgekit::reservation.unit_not_available_with_conflict', [
+                'the_unit' => "Unit {$unit->name} ({$unit->roomType->name})",
                 'reference' => $existing->reference,
-                'nights' => '2026-06-12, 2026-06-13, 2026-06-14',
+                'nights' => '12 Jun 2026 – 14 Jun 2026',
             ]));
     }
 
@@ -197,8 +198,9 @@ it('refuses any night overlapping a reservation in an occupying status', functio
     } catch (UnitNotAvailable $e) {
         expect($e->errors())->toHaveKey('unit_id')
             ->and($e->errors()['unit_id'][0])->toBe((string) __('lodgekit::reservation.unit_not_available_with_conflict', [
+                'the_unit' => "Unit {$unit->name} ({$unit->roomType->name})",
                 'reference' => $existing->reference,
-                'nights' => '2026-06-10, 2026-06-11, 2026-06-12, 2026-06-13, 2026-06-14',
+                'nights' => '10 Jun 2026 – 14 Jun 2026',
             ]));
     }
 
@@ -214,8 +216,9 @@ it('refuses any night overlapping a reservation in an occupying status', functio
     } catch (UnitNotAvailable $e) {
         expect($e->errors())->toHaveKey('unit_id')
             ->and($e->errors()['unit_id'][0])->toBe((string) __('lodgekit::reservation.unit_not_available_with_conflict', [
+                'the_unit' => "Unit {$unit->name} ({$unit->roomType->name})",
                 'reference' => $existing->reference,
-                'nights' => '2026-06-11, 2026-06-12',
+                'nights' => '11 Jun 2026 – 12 Jun 2026',
             ]));
     }
 })->with([
@@ -484,7 +487,7 @@ it('fails with UnitNotAvailable and reports conflicting reservation and nights w
             ->and(Reservation::count())->toBe($initialReservationCount)
             ->and($e->errors())->toHaveKey('unit_id')
             ->and($e->errors()['unit_id'][0])->toContain($conflictingReservation->reference)
-            ->and($e->errors()['unit_id'][0])->toContain('2026-06-10');
+            ->and($e->errors()['unit_id'][0])->toContain('10 Jun 2026');
     } finally {
         Event::forget('eloquent.creating: ' . Reservation::class);
         Event::forget('eloquent.created: ' . Reservation::class);

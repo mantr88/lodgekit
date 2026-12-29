@@ -84,7 +84,9 @@ LodgekitPlugin::make()
     ->arrivals()                                // shown by default; arrivals(false) hides the view
     ->inHouse(false)                            // hide the In-house view
     ->departuresLabel('Leaving today')          // string, Closure or null (the translated default)
-    ->dashboardWidgets(false);                  // hide the dashboard widget
+    ->dashboardWidgets(false)                   // hide the dashboard widget
+    ->touchFriendly()                           // larger close buttons on touch screens (off by default)
+    ->fullScreenButton();                       // full screen button in the top bar, needs ->spa() (off by default)
 ```
 
 | Option                                                                                     | Effect                                                                                           |
@@ -93,6 +95,10 @@ LodgekitPlugin::make()
 | `arrivals(bool $enabled = true)`, `inHouse(...)`, `departures(...)`                        | Shows or hides a daily operations view. A hidden view has no route and no navigation item.       |
 | `arrivalsLabel(string\|Closure\|null $label)`, `inHouseLabel(...)`, `departuresLabel(...)` | Relabels a view in the navigation and as its page title. `null` restores the translated default. |
 | `dashboardWidgets(bool $enabled = true)`                                                   | Shows or hides the dashboard widget (arrivals, departures, in-house and tonight's occupancy).    |
+| `touchFriendly(bool $condition = true)`                                                    | Larger close buttons of dialogs and notifications on touch screens, panel-wide. Off by default.  |
+| `fullScreenButton(bool $condition = true)`                                                 | A full screen button in the top bar, panel-wide, for panels in SPA mode. Off by default.         |
+
+**The full screen button needs `->spa()`** on the panel. A browser leaves full screen on every full page load, and in SPA mode moving between pages keeps the document. Without SPA mode the button is not printed. It is also hidden in browsers that cannot put a page into full screen, such as Safari on an iPhone.
 
 The model map is **not** a plugin option: it lives in the package config, because models are also used outside any panel. See [The model map](#the-model-map).
 

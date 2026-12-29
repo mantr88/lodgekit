@@ -79,7 +79,7 @@ it('shows the action history on the reservation page, in the property time zone'
         ->assertSee(__('lodgekit::reservation.actions.reopen'))
         ->assertSee('John Staff')
         ->assertSee(__('lodgekit::reservation.history.outside_panel'))
-        ->assertSee(CarbonImmutable::parse('2026-06-10 09:00:00', 'Europe/Kyiv')->isoFormat('L LT'));
+        ->assertSee('10 Jun 2026, 9:00 AM');
 });
 
 it('names the action history for screen readers in the panel language', function () {
@@ -103,7 +103,8 @@ it('shows a deleted staff user as such in the action history', function () {
 
 it('tells staff when a reopen finds its nights taken', function () {
     $reservation = reservationIn(ReservationStatus::Cancelled);
-    Reservation::factory()->create([
+    $reservation->unit->update(['name' => '<b>201</b>']);
+    $conflict = Reservation::factory()->create([
         'unit_id' => $reservation->unit_id,
         'arrival_date' => '2026-06-11',
         'departure_date' => '2026-06-12',
@@ -111,7 +112,12 @@ it('tells staff when a reopen finds its nights taken', function () {
 
     livewire(ViewReservation::class, ['record' => $reservation->getRouteKey()])
         ->callAction('reservation_reopen')
-        ->assertNotified();
+        // A notification renders its title as HTML, so the name of a unit has to arrive escaped
+        ->assertNotified(e(__('lodgekit::reservation.unit_not_available_with_conflict', [
+            'the_unit' => "Unit <b>201</b> ({$reservation->unit->roomType->name})",
+            'reference' => $conflict->reference,
+            'nights' => '11 Jun 2026',
+        ])));
 
     expect($reservation->fresh()->status)->toBe(ReservationStatus::Cancelled);
 });
