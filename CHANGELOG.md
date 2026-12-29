@@ -2,7 +2,7 @@
 
 All notable changes to `lodgekit` will be documented in this file.
 
-## Unreleased
+## v0.2.0 - 2026-12-29
 
 Extension points. Without an extension, behaviour, screens and the public API stay as in v0.1.0. No migration: updating the package is enough.
 
