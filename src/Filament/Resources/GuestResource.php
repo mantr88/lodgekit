@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lodgekit\Filament\Resources;
 
 use BackedEnum;
+use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -18,6 +19,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Facades\FilamentTimezone;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -34,6 +36,7 @@ use Lodgekit\Http\Middleware\EnsurePropertyIsConfigured;
 use Lodgekit\LodgekitPlugin;
 use Lodgekit\ModelMap;
 use Lodgekit\Models\Guest;
+use Lodgekit\Support\Dates;
 use UnitEnum;
 
 class GuestResource extends Resource
@@ -157,7 +160,7 @@ class GuestResource extends Resource
                     ->columnSpanFull(),
                 TextEntry::make('anonymised_at')
                     ->label(__('lodgekit::guest.fields.anonymised_at'))
-                    ->dateTime()
+                    ->formatStateUsing(fn (CarbonInterface $state): string => Dates::dateTime($state->avoidMutation()->setTimezone(FilamentTimezone::get())))
                     ->visible(fn (Guest $record): bool => $record->isAnonymised()),
             ]);
     }

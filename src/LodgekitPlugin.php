@@ -6,6 +6,7 @@ use Closure;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Filament\Resources\ResourceConfiguration;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\Widget;
 use Lodgekit\Enums\DailyOperationsView;
 use Lodgekit\Filament\Pages\PropertySettings;
@@ -22,6 +23,10 @@ class LodgekitPlugin implements Plugin
     protected string | UnitEnum | null $navigationGroup = null;
 
     protected bool $dashboardWidgets = true;
+
+    protected bool $touchFriendly = false;
+
+    protected bool $fullScreenButton = false;
 
     /**
      * @var array<string, bool>
@@ -51,7 +56,10 @@ class LodgekitPlugin implements Plugin
                 ReservationResource::class,
                 ...$this->dailyOperationsConfigurations(),
             ])
-            ->widgets($this->dashboardWidgetClasses());
+            ->widgets($this->dashboardWidgetClasses())
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, $this->renderTouchFriendlyStyles(...))
+            // Asked when the page is rendered: ->spa() may be called after ->plugin()
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn (): string => $this->renderFullScreenButton($panel));
     }
 
     public function boot(Panel $panel): void {}
@@ -131,6 +139,38 @@ class LodgekitPlugin implements Plugin
         return $this->dashboardWidgets;
     }
 
+    /**
+     * Enlarges the close buttons of dialogs and notifications on touch screens, on every page of
+     * the panel, the application's own too (off by default).
+     */
+    public function touchFriendly(bool $condition = true): static
+    {
+        $this->touchFriendly = $condition;
+
+        return $this;
+    }
+
+    public function isTouchFriendly(): bool
+    {
+        return $this->touchFriendly;
+    }
+
+    /**
+     * Adds a full screen button to the top bar, on every page of the panel (off by default). It is
+     * shown only when the panel uses SPA mode: a browser leaves full screen on a full page load.
+     */
+    public function fullScreenButton(bool $condition = true): static
+    {
+        $this->fullScreenButton = $condition;
+
+        return $this;
+    }
+
+    public function hasFullScreenButton(): bool
+    {
+        return $this->fullScreenButton;
+    }
+
     public function isDailyOperationsViewEnabled(DailyOperationsView $view): bool
     {
         return $this->dailyOperationsViews[$view->value] ?? true;
@@ -181,6 +221,32 @@ class LodgekitPlugin implements Plugin
         }
 
         return $this;
+    }
+
+    protected function renderTouchFriendlyStyles(): string
+    {
+        if (! $this->isTouchFriendly()) {
+            return '';
+        }
+
+        // PHPStan does not know the package's views: its service provider does not boot during analysis
+        /** @var view-string $view */
+        $view = 'lodgekit::touch-friendly';
+
+        return view($view)->render();
+    }
+
+    protected function renderFullScreenButton(Panel $panel): string
+    {
+        // Without SPA mode every navigation is a full page load, which would drop full screen
+        if (! $this->hasFullScreenButton() || ! $panel->hasSpaMode()) {
+            return '';
+        }
+
+        /** @var view-string $view */
+        $view = 'lodgekit::full-screen-button';
+
+        return view($view)->render();
     }
 
     /**

@@ -456,13 +456,13 @@ final class Lodgekit
             throw ValidationException::withMessages(['adults' => (string) __('lodgekit::reservation.adults_min')]);
         }
         if ($adults > $roomType->max_adults) {
-            throw ValidationException::withMessages(['adults' => (string) __('lodgekit::reservation.max_adults_exceeded', ['max' => $roomType->max_adults])]);
+            throw ValidationException::withMessages(['adults' => self::overLimitMessage('max_adults_exceeded', $unit, $roomType->max_adults)]);
         }
         if ($children < 0) {
             throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.children_min')]);
         }
         if (($adults + $children) > $roomType->max_occupancy) {
-            throw ValidationException::withMessages(['children' => (string) __('lodgekit::reservation.max_occupancy_exceeded', ['max' => $roomType->max_occupancy])]);
+            throw ValidationException::withMessages(['children' => self::overLimitMessage('max_occupancy_exceeded', $unit, $roomType->max_occupancy)]);
         }
 
         return [
@@ -474,6 +474,15 @@ final class Lodgekit
             'children' => $children,
             'roomType' => $roomType,
         ];
+    }
+
+    private static function overLimitMessage(string $key, Unit $unit, int $max): string
+    {
+        return trans_choice('lodgekit::reservation.' . $key, $max, [
+            'max' => $max,
+            'unit' => $unit->name,
+            'room_type' => $unit->roomType->name,
+        ]);
     }
 
     /**
@@ -583,13 +592,13 @@ final class Lodgekit
         $conflict = self::availability()->findConflictingReservation($unitId, $nights[0], $departure, $ignore);
 
         if ($conflict instanceof Reservation) {
-            self::failUnavailableUnit($conflict, $nights);
+            self::failUnavailableUnit($unitId, $conflict, $nights);
         }
 
         $claimed = self::availability()->nightsClaimedWithoutReservation($unitId, $nights);
 
         if ($claimed !== []) {
-            self::failUnavailableUnit(null, $claimed);
+            self::failUnavailableUnit($unitId, null, $claimed);
         }
     }
 
@@ -618,6 +627,7 @@ final class Lodgekit
         $conflict = $conflictingNight?->reservation;
 
         self::failUnavailableUnit(
+            $unitId,
             $conflict,
             $conflict instanceof Reservation ? $nights : self::availability()->nightsClaimedWithoutReservation($unitId, $nights),
         );
@@ -630,7 +640,7 @@ final class Lodgekit
      *
      * @param  list<string>  $nights  The requested nights when a reservation conflicts, otherwise the claimed ones
      */
-    public static function failUnavailableUnit(?Reservation $conflictingReservation, array $nights): never
+    public static function failUnavailableUnit(int $unitId, ?Reservation $conflictingReservation, array $nights): never
     {
         $conflictingNights = $nights;
 
@@ -646,6 +656,9 @@ final class Lodgekit
                 ->all();
         }
 
-        throw UnitNotAvailable::forNights($conflictingReservation, $conflictingNights);
+        /** @var Unit|null $unit */
+        $unit = ModelMap::resolve('unit')::query()->with('roomType')->find($unitId);
+
+        throw UnitNotAvailable::forNights($conflictingReservation, $conflictingNights, $unit);
     }
 }

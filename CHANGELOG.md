@@ -2,6 +2,16 @@
 
 All notable changes to `lodgekit` will be documented in this file.
 
+## Unreleased
+
+- Dates shown on the screens and in the refusals read the same, with the month as a word in the app's language: `5 Jan 2027`, and `5 Jan 2027, 2:30 PM` with a time. Date fields still follow the browser.
+- A refusal for taken nights writes nights in a row as one range, `5 Jan 2027 – 7 Jan 2027`.
+- A refusal for too many people names the unit, its room type and the limit: `Unit 201 (Single) takes at most 2 guests.` An app that published the translations keeps its own text; it can add the `:unit` and `:room_type` placeholders to it.
+- A refusal for taken nights names the unit and its room type too: `Unit 201 (Single) is not available for these nights (conflicts with reservation K7M2QX on 5 Jan 2027).` A published translation can use the new `:the_unit` placeholder.
+- A refusal for nights claimed without a reservation no longer reads as if a guest had the unit: `Unit 201 (Single) is not available for these nights (taken without a reservation on 5 Jan 2027).`
+- A `touchFriendly()` plugin option, off by default: on touch screens the close buttons of dialogs and notifications are larger, on every page of the panel. No asset to publish.
+- A `fullScreenButton()` plugin option, off by default: a button in the top bar puts the panel into full screen, without the browser's address bar, and takes it out again. It needs `->spa()` on the panel, as a browser leaves full screen on every full page load. No asset to publish.
+
 ## v0.2.0 - 2026-12-29
 
 Extension points. Without an extension, behaviour, screens and the public API stay as in v0.1.0. No migration: updating the package is enough.
