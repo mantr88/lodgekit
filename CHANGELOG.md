@@ -2,7 +2,9 @@
 
 All notable changes to `lodgekit` will be documented in this file.
 
-## Unreleased
+## v0.3.0 - 2026-12-30
+
+Clearer dates and refusals, and options for touch screens. No migration: updating the package is enough.
 
 - Dates shown on the screens and in the refusals read the same, with the month as a word in the app's language: `5 Jan 2027`, and `5 Jan 2027, 2:30 PM` with a time. Date fields still follow the browser.
 - A refusal for taken nights writes nights in a row as one range, `5 Jan 2027 – 7 Jan 2027`.
